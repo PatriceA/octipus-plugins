@@ -85,16 +85,16 @@ screenshots you name in `marketplace.json` live in the directory too.
 
 ## 3. Check it locally
 
-You need Node 24 and a checkout of
+You need Node 24, Rust (stable) and a checkout of
 [Octipus](https://github.com/PatriceA/octipus) next to this repository
 (`../octipus`, at the commit in `OCTIPUS_REF`, clean, with
 `npm ci --ignore-scripts` run in it), or `OCTIPUS` pointing at one:
 
 ```sh
-npm ci --ignore-scripts
-git commit …                                         # the check reads your commits, not the working tree
-npm run check -- --plugin <name>                     # the data checks, as CI's `check` job
-node scripts/test-plugins.mjs --plugin <name>        # your tests and a smoke run, in bwrap, as CI's `test` job
+cargo build --release --manifest-path tools/store/Cargo.toml
+git commit …                                                     # the check reads your commits, not the working tree
+tools/store/target/release/store check --plugin <name>           # the data checks, as CI's `check` job
+tools/store/target/release/store test-plugins --plugin <name>    # your tests and a smoke run, in bwrap, as CI's `test` job
 ```
 
 The first runs `octi plugin validate`, the `marketplace.json` schema and text

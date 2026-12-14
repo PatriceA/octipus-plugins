@@ -20,10 +20,12 @@ schema/                    marketplace.schema.json, the listing schema
 keys/                      root/*.pub, signing/*.pub and endorsements.json (public halves only; keys/README.md)
 revoked.json               revoked package versions and keys (append-only), published in the index
 published.json             what is published (append-only, anchored to the signed index)
-OCTIPUS_REF                the 40-hex Octipus commit whose CLI the scripts and CI use
-scripts/                   check.mjs and test-plugins.mjs (PR gate), report.mjs (PR comment), build.mjs (CI build),
-                           publish.mjs (build, finish), sign.mjs (the key session), keys.mjs (keys.json), stats.mjs
-scripts/lib/               the pure parts, safe-fs.mjs (no links), git.mjs (trees from git objects), octi.mjs (the CLI)
+OCTIPUS_REF                the 40-hex Octipus commit whose CLI the store tool and CI use
+tools/store/               the store tool (Rust, one binary `store`): check and test-plugins (PR gate), report
+                           (PR comment), build (CI build), publish (build, finish), sign (the key session),
+                           keys (keys.json), stats, release; src/safe_fs.rs (no links), src/git.rs (trees from
+                           git objects), src/octi.rs (the CLI)
+scripts/lib/               the JavaScript the site shares: asks-for, index-v2, permissions, semver, stats
 site/                      the Astro site, in the octipus.cc design (site/src/design/)
 .github/                   CODEOWNERS; workflows pr.yml, pr-report.yml, build.yml, site.yml, test.yml
 ```
@@ -34,11 +36,15 @@ Users install plugins from **Administration → Plugin packages → Marketplace*
 package, connect existing resources in its setup flow, review access, then install and test.
 A private local plugin follows the same flow and needs no signing keys.
 
-Marketplace maintainers run one local command from this repository:
+Marketplace maintainers build the store tool once (Rust stable) and run one local command
+from this repository:
 
 ```sh
-node scripts/release.mjs
+cargo build --release --manifest-path tools/store/Cargo.toml
+tools/store/target/release/store release
 ```
+
+Below, `store` is `tools/store/target/release/store`.
 
 First use asks for existing encrypted signing-key and root-public-key file paths, and the
 publishing destination. These choices are saved outside the repository; passphrases are never
@@ -71,8 +77,8 @@ warning, a line in the checklist.
 
 Nothing here hashes, packs, signs or computes permissions itself. Every such
 step calls `octi plugin <cmd>` from an Octipus checkout, through
-[`scripts/lib/octi.mjs`](scripts/lib/octi.mjs) (and, in the key session,
-[`scripts/sign.mjs`](scripts/sign.mjs)), one way only:
+[`tools/store/src/octi.rs`](tools/store/src/octi.rs) (the key session's
+stricter form included), one way only:
 
 ```sh
 "$OCTIPUS/node_modules/.bin/tsx" --tsconfig "$OCTIPUS/tsconfig.json" "$OCTIPUS/scripts/plugin.ts" <cmd> …
@@ -80,7 +86,10 @@ step calls `octi plugin <cmd>` from an Octipus checkout, through
 
 - `$OCTIPUS` defaults to `../octipus`. Its HEAD must be exactly the 40-hex
   commit in [`OCTIPUS_REF`](OCTIPUS_REF) and `git status` must be empty;
-  otherwise every script stops. Run `npm ci --ignore-scripts` in it.
+  otherwise every command stops. Run `npm ci --ignore-scripts` in it.
+- `$OCTIPUS_CLI` may name an `octipus` binary instead (run as
+  `$OCTIPUS_CLI plugin <cmd> …`). A binary cannot be checked against
+  `OCTIPUS_REF`; the key session says so when it uses one.
 - There is no override: `$OCTI_CLI` is refused, and `npx` is never used (it
   would fetch a missing `tsx` from the registry without asking).
 - `OCTIPUS_REF` is a commit id, never a branch, tag or `refs/pull/…`. Moving
@@ -94,8 +103,8 @@ The commands used: `validate`, `hash`, `pack`, `permissions`, `verify`,
 keys.json (all offline, with `--json`).
 
 `OCTIPUS_REF` pins the Octipus commit on `main` whose CLI every script
-runs (4fb6f7ed, the merge of dashboards). `scripts/sign.mjs`
-and `scripts/keys.mjs` refuse a CLI checkout that is not exactly that commit,
+runs (4fb6f7ed, the merge of dashboards). `store sign`
+and `store keys` refuse a CLI checkout that is not exactly that commit,
 clean, and an ancestor of Octipus `origin/main`.
 
 ## How the CI works
@@ -105,10 +114,10 @@ clean, and an ancestor of Octipus `origin/main`.
 `pr.yml` has two jobs, both with a read-only token, for forks too:
 
 - **`check`** (Check changed plugins (data only)) checks out the **base**
-  commit's scripts into `base/`, the pull request's tree into `pr/` as data,
-  and the Octipus CLI at the base's `OCTIPUS_REF`; it runs
-  `base/scripts/check.mjs`. Nothing of the pull request runs: not its tests,
-  its server, its scripts, schema or `OCTIPUS_REF`. It checks:
+  commit into `base/` and builds its store tool there, the pull request's
+  tree into `pr/` as data, and the Octipus CLI at the base's `OCTIPUS_REF`;
+  it runs `store check`. Nothing of the pull request runs: not its tests,
+  its server, its tools, schema or `OCTIPUS_REF`. It checks:
   1. no symbolic link or submodule anywhere in the pull request's tree;
   2. `published.json` and `revoked.json` against the base: no entry removed
      or changed; a record added to `published.json` must be exactly one the
@@ -122,7 +131,7 @@ clean, and an ancestor of Octipus `origin/main`.
      `in-process` runtime, the install limits, a version greater than the
      published one, and the permissions diff.
   It uploads only `check-result.json`.
-- **`test`** (Plugin tests (sandboxed)) runs `base/scripts/test-plugins.mjs`:
+- **`test`** (Plugin tests (sandboxed)) runs the base's `store test-plugins`:
   each changed plugin's `npm test --ignore-scripts` and a smoke run of its
   server (`initialize`, `tools/list`), both in bwrap with no network, a
   read-only system, and nothing of the runner's workspace. It passes or
@@ -132,8 +141,9 @@ clean, and an ancestor of Octipus `origin/main`.
 write token, and runs nothing of the pull request. It finds the pull request
 from the event (head repository, branch and commit), lists its files and the
 two jobs' outcomes through the API, downloads `check-result.json` as data,
-validates it strictly ([`scripts/lib/check-result.mjs`](scripts/lib/check-result.mjs)),
-and renders the comment itself ([`scripts/report.mjs`](scripts/report.mjs)):
+validates it strictly ([`tools/store/src/check_result.rs`](tools/store/src/check_result.rs)),
+and renders the comment itself (`store report`, built from the default
+branch: [`tools/store/src/cmd/report.rs`](tools/store/src/cmd/report.rs)):
 every string from the pull request sits in a code span or a fenced block
 longer than any backtick run in it. It adds labels and never removes them:
 
@@ -154,7 +164,7 @@ longer than any backtick run in it. It adds labels and never removes them:
   A wildcard network host with fewer than three labels after the `*`
   (`*.github.io`, `*.co.uk`) is a warning;
 - `needs-maintainer-review`: the pull request touches anything outside
-  `plugins/<name>/` (`published.json`, `revoked.json`, `keys/`, `scripts/`,
+  `plugins/<name>/` (`published.json`, `revoked.json`, `keys/`, `scripts/`, `tools/`,
   `site/`, the workflows, `OCTIPUS_REF`, `package*.json`, `tests/`, the
   template), or the check result is missing, invalid or contradicts its job.
 
@@ -166,19 +176,20 @@ pull request changes repository files outside plugins/ … A maintainer must
 review it by hand.", with both labels, decided before the artifact is read.
 Code owners' review is what keeps such a change out of `main`.
 
-Locally: `npm run check -- --plugin <name>` checks your commits against
+Locally: `store check --plugin <name>` checks your commits against
 `origin/main` (commit first: it reads git, not the working tree), and
-`node scripts/test-plugins.mjs --plugin <name>` runs the sandboxed tests
+`store test-plugins --plugin <name>` runs the sandboxed tests
 (bwrap required).
 
 ### `main`: `build.yml`, and the rest
 
-On every push to `main`, `build.yml` runs `scripts/build.mjs`: it exports
+On every push to `main`, `build.yml` runs `store build`: it exports
 the commit's tree from git and packs every version `published.json` does not
 have, recording `build-record.json` (`{ schema, commit, packages: [{ name,
 version, sha256, contentHash }] }`) as the artifact `build-record`. CI holds
 no key and never signs. `site.yml` builds the site on pull requests that
-touch it, and `test.yml` runs `npm test`. Every `npm ci` runs with
+touch it, and `test.yml` runs clippy, `cargo test` and `npm test`. Every
+`npm ci` runs with
 `--ignore-scripts`; every action is pinned to a commit (checked against its
 tag).
 
@@ -203,9 +214,9 @@ In the repository settings, for `main`:
 Publishing is three steps; only the middle one holds a key.
 
 ```
-npm run publish -- build          no key: plan, pack, compare with CI, index template   → release/
-node scripts/sign.mjs …           the key session: pinned CLI only; asks, signs         → release/signed/
-npm run publish -- finish …       no key: verify, published.json, the site              → dist/
+store publish build              no key: plan, pack, compare with CI, index template   → release/
+store sign …                      the key session: pinned CLI only; asks, signs         → release/signed/
+store publish finish …            no key: verify, published.json, the site              → dist/
 ```
 
 ### The keys
@@ -224,12 +235,12 @@ Once:
 2. Put the public halves in `keys/root/` and `keys/signing/`, name the
    signing key in `keys/endorsements.json`, and merge that (code owners).
 3. Keep a copy of the root public key(s) on the root key and publishing
-   machines, outside the repository: `keys.mjs` and `sign.mjs` take the
+   machines, outside the repository: `store keys` and `store sign` take the
    root from there (`--root-pub`, required), never from `keys/`, so a pull
    request cannot choose it.
 4. In the root key session, from a clean `main` equal to `origin/main`:
-   `node scripts/keys.mjs sign --first --root-pub <root.pub> --key
-   <root.key>` (with `node`: it refuses npm). It shows what keys.json
+   `store keys sign --first --root-pub <root.pub> --key
+   <root.key>` (directly: it refuses npm). It shows what keys.json
    endorses and revokes against the published one, has you type each added
    key id, then signs through the pinned CLI. Deploy
    `release-keys/keys.json` and `keys.json.sig` to the site.
@@ -244,7 +255,8 @@ Once:
    ```sh
    git switch main && git pull --ff-only
    npm ci --ignore-scripts
-   npm run publish -- build
+   cargo build --release --manifest-path tools/store/Cargo.toml
+   store publish build
    ```
 
    It checks the worktree (clean, `main`, equal to `origin/main`) and the
@@ -265,16 +277,17 @@ Once:
    files (tests); the first publish of all uses `--no-previous-index`.
    `--build-record <file>` and `--skip-ci-compare` bypass the CI compare only
    after you type `bypass the CI compare for <commit>`; the plan records it
-   and `sign.mjs` shows it.
-3. **Sign** (the key session): with `node`, never `npm` (npm would run a
-   `presign` script and read the repository's `.npmrc`):
+   and `store sign` shows it.
+3. **Sign** (the key session): run the binary directly, never through `npm`
+   (npm would run a `presign` script and read the repository's `.npmrc`):
 
    ```sh
-   node scripts/sign.mjs --plan release/release-plan.json \
+   store sign --plan release/release-plan.json \
      --key ~/octipus-keys/signing.key --root-pub ~/octipus-keys/root.pub
    ```
 
-   `sign.mjs` imports only Node's built-ins and starts only git, `gh` (when
+   `store sign` (its dependencies locked in `tools/store/Cargo.lock`) starts
+   only git, `gh` (when
    installed) and the pinned CLI (HEAD exactly `OCTIPUS_REF`, clean, an
    ancestor of its `origin/main`). It verifies `keys.json` with your root key
    and the live index with an endorsed key, shows the diff stat outside the
@@ -294,7 +307,7 @@ Once:
    the index, checks the index against the live one (nothing dropped or
    changed, no revocation undone), and asks before signing it. `--yes` skips
    the questions, with a loud banner. Read `git diff <last publish>..HEAD --
-   scripts/sign.mjs` before a release when it changed.
+   tools/store` before a release when it changed.
 
    **Retry after a typo or interruption:** rerun the same signing command
    with `--retry`. It preserves the incomplete `release/signed/` directory
@@ -310,12 +323,12 @@ Once:
    Why packing after signing is safe: the signature is over the content hash,
    and the signature file is the one file the content hash leaves out, so the
    signed tarball has the same content hash as the unsigned one that was
-   compared with CI; `sign.mjs` checks that, and its sha256 goes into the
+   compared with CI; `store sign` checks that, and its sha256 goes into the
    index it then signs.
 4. **Finish** (no key):
 
    ```sh
-   npm run publish -- finish --plan release/release-plan.json [--stats stats.json]
+   store publish finish --plan release/release-plan.json [--stats stats.json]
    ```
 
    It verifies what sign wrote, adds the records to `published.json`, and
@@ -340,11 +353,11 @@ Once:
 
 1. Make the new signing key, add it to `keys/signing/` and
    `keys/endorsements.json` beside the old one, and merge.
-2. Root session: `node scripts/keys.mjs sign --root-pub <root.pub> --key
+2. Root session: `store keys sign --root-pub <root.pub> --key
    <root.key>` (version + 1, both keys endorsed; type the new key id when
    asked, after checking it against your own record of the new key); deploy
    keys.json.
-3. `npm run publish -- build --resign-to <new key id>`; `sign.mjs` with the
+3. `store publish build --resign-to <new key id>`; `store sign` with the
    new key re-signs every live version (same content hash, rebuilt
    reproducibly; revoked versions keep their old signature); finish; deploy.
 4. Remove the old key from `signingKeys` and add it to `revokedKeys` in
@@ -364,7 +377,7 @@ publish refuses an index that would drop it.
 
 ### Download counts
 
-`npm run stats -- [--out stats.json] /var/log/nginx/access.log*` counts the
+`store stats [--out stats.json] /var/log/nginx/access.log*` counts the
 `GET /dl/<name>-<version>.tar.gz` answered 200 per plugin into
 `stats.json` (`{ generatedAt, downloads: { "<name>": n } }`), and keeps
 nothing else (no address, user agent or time). Run it on the web server or
@@ -508,13 +521,16 @@ exact bytes. It is backward compatible: a v1 host reads `name`, `version`,
 
 ```sh
 npm ci --ignore-scripts
-npm test               # unit tests, the site, the security regressions, the PR gate, build/sign/finish end to end
+cargo test --manifest-path tools/store/Cargo.toml   # the store tool: unit tests, the security regressions, the PR gate, build/sign/finish end to end
+cargo clippy --all-targets --manifest-path tools/store/Cargo.toml -- -D warnings
+npm test               # the site
 npm run build:site     # the empty marketplace, into dist/
 npm run dev:site
 ```
 
 The integration tests need an Octipus checkout (`$OCTIPUS` or `../octipus`)
-with `node_modules`. They never use it directly: `tests/octipus.mjs` clones
+with `node_modules`, and Node from `.node-version` (publish refuses another
+major version). They never use it directly: `tools/store/tests/common/market.rs` clones
 it at `OCTIPUS_REF` into a clean temporary checkout (while `OCTIPUS_REF` is
 not on Octipus `main`, that clone's `origin/main` is set to it, so the
 end-to-end test can sign). bwrap is needed for the
