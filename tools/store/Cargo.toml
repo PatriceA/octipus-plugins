@@ -1,0 +1,30 @@
+[package]
+name = "octipus-store"
+version = "0.1.0"
+edition = "2021"
+description = "The octipus-plugins store tooling: check, build, test-plugins, report, stats, keys, sign, publish, release."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "store"
+path = "src/main.rs"
+
+[lib]
+name = "store"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+ed25519-dalek = "2"
+flate2 = "1"
+jsonschema = { version = "0.63", default-features = false }
+libc = "0.2"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[profile.release]
+strip = true

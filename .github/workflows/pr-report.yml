@@ -8,7 +8,8 @@ name: Plugin checks report
 #     and commit), never from the artifact;
 #   - its changed files and the jobs' outcomes come from the API;
 #   - the `check` job's artifact (check-result.json) is data: validated
-#     strictly and rendered with escaping by scripts/report.mjs;
+#     strictly and rendered with escaping by `store report`
+#     (tools/store, built from the default branch);
 #   - a pull request that changes any path outside plugins/<name>/ (a
 #     workflow above all: on pull_request the checks run the pull request's
 #     own workflow, so it writes its own artifact) gets "Not checked" and
@@ -33,7 +34,7 @@ jobs:
     name: Comment and label
     if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: read # the run's jobs and its artifact
       pull-requests: write # post or refresh the summary comment
@@ -56,14 +57,22 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - name: Build the store tool (the default branch's)
+        run: cargo build --release --locked --manifest-path base/tools/store/Cargo.toml
+
       - name: Comment and label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('node:path');
-            const base = path.join(process.env.GITHUB_WORKSPACE, 'base');
-            const { buildReport, LABELS, readResult } = await import(path.join(base, 'scripts', 'report.mjs'));
-            const { SUMMARY_MARKER } = await import(path.join(base, 'scripts', 'lib', 'summary.mjs'));
+            const fs = require('node:fs');
+            const { execFileSync } = require('node:child_process');
+            const workspace = process.env.GITHUB_WORKSPACE;
+            const store = path.join(workspace, 'base', 'tools', 'store', 'target', 'release', 'store');
             const run = context.payload.workflow_run;
             const { owner, repo } = context.repo;
 
@@ -81,23 +90,23 @@ jobs:
             // The changed paths from the API (trusted), never from the artifact: they alone decide "Not checked".
             const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 });
             const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+            const filesTruncated = files.length >= 3000;
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 });
             const conclusion = (name) => jobs.find((j) => j.name === name)?.conclusion ?? 'missing';
-            const { body, labels } = buildReport({
-              resultText: readResult(path.join(process.env.GITHUB_WORKSPACE, 'result')),
-              paths,
-              filesTruncated: files.length >= 3000,
-              checkJob: conclusion('Check changed plugins (data only)'),
-              testJob: conclusion('Plugin tests (sandboxed)'),
-            });
+            const pathsFile = path.join(process.env.RUNNER_TEMP, 'pr-paths.json');
+            fs.writeFileSync(pathsFile, JSON.stringify(paths));
+            const args = ['report', '--paths', pathsFile, '--result-dir', path.join(workspace, 'result'),
+              '--check-job', conclusion('Check changed plugins (data only)'), '--test-job', conclusion('Plugin tests (sandboxed)')];
+            if (filesTruncated) args.push('--files-truncated');
+            const { body, labels, labelDefs, marker } = JSON.parse(execFileSync(store, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
-            const mine = comments.find((c) => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(SUMMARY_MARKER));
+            const mine = comments.find((c) => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker));
             if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
             else await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
 
             for (const name of labels) {
-              const label = Object.values(LABELS).find((l) => l.name === name);
+              const label = Object.values(labelDefs).find((l) => l.name === name);
               try { await github.rest.issues.getLabel({ owner, repo, name }); } catch { await github.rest.issues.createLabel({ owner, repo, ...label }); }
             }
             if (labels.length) await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels });

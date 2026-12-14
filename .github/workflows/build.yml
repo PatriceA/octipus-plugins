@@ -3,7 +3,7 @@ name: Build
 # On every push to main: pack each plugin version that published.json does
 # not have yet, reproducibly, and record its tarball's sha256 and content
 # hash as the artifact `build-record` (build-record.json). CI holds no key,
-# signs nothing and publishes nothing: the key holder's `npm run publish`
+# signs nothing and publishes nothing: the key holder's `store publish`
 # rebuilds the same tarballs from the same commit and stops on any
 # difference from this record.
 
@@ -51,17 +51,22 @@ jobs:
         with:
           node-version-file: market/.node-version
 
-      - name: Install dependencies
-        run: |
-          npm ci --ignore-scripts --prefix market
-          npm ci --ignore-scripts --prefix octipus
+      - name: Install the CLI's dependencies
+        run: npm ci --ignore-scripts --prefix octipus
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - name: Build the store tool
+        run: cargo build --release --locked --manifest-path market/tools/store/Cargo.toml
 
       - name: Build
         working-directory: market
         env:
           OCTIPUS: ${{ github.workspace }}/octipus
         run: |
-          node scripts/build.mjs --out "$RUNNER_TEMP/build" --record build-record.json
+          tools/store/target/release/store build --out "$RUNNER_TEMP/build" --record build-record.json
           cat build-record.json
           {
             echo '### Build record'
