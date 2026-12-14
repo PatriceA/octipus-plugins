@@ -1,8 +1,10 @@
 // Shared by the integration tests.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { REPO_ROOT } from '../scripts/lib/octi.mjs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Build the site from `indexFile` (or none: an empty marketplace) into `out`. */
 export function buildSite(out, indexFile, statsFile) {

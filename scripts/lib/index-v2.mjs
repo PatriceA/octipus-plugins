@@ -9,7 +9,9 @@
 // bytes (the index is signed over its exact bytes).
 import { assertPermissions } from './permissions.mjs';
 import { sortSemverDesc } from './semver.mjs';
-import { INDEX_MAX_DAYS } from '../sign.mjs';
+
+/** Hosts refuse an index whose expires is more than this many days after generatedAt (tools/store/src/index_v2.rs: INDEX_MAX_DAYS). */
+export const INDEX_MAX_DAYS = 45;
 
 export const BASE_URL = 'https://plugins.octipus.cc';
 export const PUBLISHER = 'Octipus';
