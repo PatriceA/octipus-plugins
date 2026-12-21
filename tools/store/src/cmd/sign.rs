@@ -830,7 +830,7 @@ pub fn sign(o: SignOpts) -> Result<Signed> {
                 );
             }
             let repack = x.join("repack.tar.gz").display().to_string();
-            let again = cli.json("pack", &[&dir_s, "--out", &repack], &[0])?;
+            let again = cli.pack(Path::new(&dir_s), Path::new(&repack))?;
             if s(&again, "sha256").trim_start_matches("sha256:") != s(p, "sha256") {
                 bail!("{tarball}: repacking it here gives another tarball");
             }
@@ -976,7 +976,7 @@ pub fn sign(o: SignOpts) -> Result<Signed> {
                 );
             }
             let file = out.join("dl").join(format!("{name}-{version}.tar.gz"));
-            let packed = cli.json("pack", &[&dir_s, "--out", &file.display().to_string()], &[0])?;
+            let packed = cli.pack(Path::new(&dir_s), &file)?;
             if s(&packed, "contentHash") != content_hash {
                 bail!("{name} {version}: the signed tarball has another content hash");
             }
