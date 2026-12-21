@@ -1,10 +1,11 @@
 // The site's data: the signed index (index.json, index v2) that publish
-// writes, read at build time from $MARKETPLACE_INDEX. Without it the site
-// builds as an empty marketplace.
+// writes, read at build time from $MARKETPLACE_INDEX, and what the store tool
+// computes for it (`store site-data`: "What it asks for" of every version and
+// the validated download counts) from $MARKETPLACE_SITE_DATA. Without an
+// index the site builds as an empty marketplace.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateStats } from '../../../scripts/lib/stats.mjs';
 
 /** The repository root (set by astro.config.mjs; this file's location when run unbundled). */
 export function repoRoot() {
@@ -45,15 +46,27 @@ export function loadIndex(env = process.env) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-/**
- * Download counts (stats.json, unsigned, display only) from
- * $MARKETPLACE_STATS: name → count. Without it, none are shown; a file that
- * is given but does not fit stops the build.
- */
+/** `store site-data`'s output; required with an index. */
+export function loadSiteData(env = process.env) {
+  const file = env.MARKETPLACE_SITE_DATA;
+  if (!file) {
+    if (env.MARKETPLACE_INDEX) throw new Error('MARKETPLACE_SITE_DATA is not set: write it with `store site-data --index <index.json> [--stats <stats.json>] --out <file>`');
+    return { asksFor: {}, downloads: {} };
+  }
+  if (!existsSync(file)) throw new Error(`MARKETPLACE_SITE_DATA=${file}: no such file`);
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+/** Download counts (stats.json, unsigned, display only, validated by the store tool): name → count. */
 export function loadStats(env = process.env) {
-  const file = env.MARKETPLACE_STATS;
-  if (!file) return {};
-  return validateStats(JSON.parse(readFileSync(file, 'utf8'))).downloads;
+  return loadSiteData(env).downloads ?? {};
+}
+
+/** "What it asks for" of a version: the sections the store tool computed. */
+export function asksFor(name, version, env = process.env) {
+  const sections = loadSiteData(env).asksFor?.[`${name}@${version}`];
+  if (!sections) throw new Error(`site data has no "What it asks for" of ${name}@${version}: rerun store site-data with this index`);
+  return sections;
 }
 
 /** A count for a card or a page: "1,234 downloads". */

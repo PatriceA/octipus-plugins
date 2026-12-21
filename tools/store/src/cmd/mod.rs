@@ -7,5 +7,6 @@ pub mod publish;
 pub mod release;
 pub mod report;
 pub mod sign;
+pub mod site_data;
 pub mod stats;
 pub mod test_plugins;

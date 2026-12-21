@@ -1,9 +1,9 @@
 //! The pinned Octipus CLI and a throwaway marketplace for the integration
 //! tests (ports of tests/octipus.mjs and tests/market.mjs).
 //!
-//! The CLI is a clean clone of $OCTIPUS_SOURCE / $OCTIPUS (default
-//! ../octipus) at OCTIPUS_REF, whose node_modules links to the source
-//! checkout's. The marketplace: a git repository with a bare origin, root,
+//! The CLI is $OCTIPUS_CLI when set (an `octipus` binary), otherwise the one
+//! built in $OCTIPUS (default ../octipus) at OCTIPUS_REF, checked as the
+//! store checks it. The marketplace: a git repository with a bare origin, root,
 //! signing and rogue keys (encrypted, made by the pinned CLI), keys/ laid out
 //! as in the real repository, the reader fixture, a keys.json signed by the
 //! root key, and a fake `gh` that serves CI's build record.
@@ -11,11 +11,11 @@
 use super::{git, Tmp};
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use store::cmd::keys::{build_keys_doc, sign_keys_doc, KEYS_EXPIRES_DAYS};
-use store::octi::{octipus_ref, Cli};
+use store::octi::Cli;
 use store::util::now_ms;
 
 pub const PASS: &str = "correct horse battery staple\n";
@@ -30,69 +30,16 @@ pub fn store_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_store"))
 }
 
-fn has_ref(dir: &Path, r: &str) -> bool {
-    std::process::Command::new("git")
-        .args(["-C"])
-        .arg(dir)
-        .args(["rev-parse", "--verify", "--quiet", r])
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-fn clean_at(dir: &Path, r: &str) -> bool {
-    dir.join(".git").exists()
-        && std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == r)
-        && std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["status", "--porcelain", "--untracked-files=all"])
-            .output()
-            .is_ok_and(|o| o.status.success() && o.stdout.is_empty())
-}
-
-/// Clone the pinned CLI once and point $OCTIPUS at it (before any test reads it).
-pub fn pinned_octipus() -> &'static Path {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let root = repo_root();
-        let r = octipus_ref(&root).unwrap();
-        let src = std::env::var_os("OCTIPUS_SOURCE")
-            .or_else(|| std::env::var_os("OCTIPUS"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| root.join("../octipus"));
-        let src = std::path::absolute(src).unwrap();
-        let dir = std::env::temp_dir().join(format!("octipus-plugins-test-cli-{}", &r[..16]));
-        if !clean_at(&dir, &r) {
-            let _ = fs::remove_dir_all(&dir);
-            let tmp = PathBuf::from(format!("{}.tmp-{}", dir.display(), std::process::id()));
-            let _ = fs::remove_dir_all(&tmp);
-            let st = std::process::Command::new("git")
-                .args(["clone", "--quiet", "--no-checkout", "--no-hardlinks"])
-                .arg(&src)
-                .arg(&tmp)
-                .status()
-                .unwrap();
-            assert!(st.success(), "git clone {}", src.display());
-            // origin/main: the pinned commit is on Octipus main, which the ancestry check of the key session reads.
-            if let Some(main) = ["refs/remotes/origin/main", "refs/heads/main"].into_iter().find(|m| has_ref(&src, m)) {
-                git(&tmp, &["fetch", "--quiet", &src.display().to_string(), &format!("+{main}:refs/remotes/origin/main")]);
-            }
-            git(&tmp, &["-c", "advice.detachedHead=false", "checkout", "--quiet", &r]);
-            symlink(src.join("node_modules"), tmp.join("node_modules")).unwrap();
-            fs::rename(&tmp, &dir).unwrap();
-        }
-        assert!(clean_at(&dir, &r), "the test CLI clone is not pinned");
-        // Set once, before any test spawns the CLI.
-        std::env::set_var("OCTIPUS", &dir);
+/// Check once that the pinned CLI is there ($OCTIPUS_CLI, or the binary
+/// of $OCTIPUS at OCTIPUS_REF), before any test spawns it.
+pub fn pinned_octipus() {
+    static OK: OnceLock<()> = OnceLock::new();
+    OK.get_or_init(|| {
         std::env::remove_var("OCTI_CLI");
-        std::env::remove_var("OCTIPUS_CLI");
-        dir
-    })
+        if let Err(e) = Cli::new(&repo_root()) {
+            panic!("the store tests need the pinned Octipus CLI: {e:#}");
+        }
+    });
 }
 
 /// The CLI of this repository's OCTIPUS_REF.
@@ -190,7 +137,7 @@ impl Market {
         };
         m.commit_all("A marketplace with the reader fixture");
 
-        // keys.json, signed by the root key through `octi plugin sign-keys` of the pinned CLI.
+        // keys.json, signed by the root key through `octipus plugin sign-keys` of the pinned CLI.
         fs::create_dir_all(m.tmp.join("live")).unwrap();
         let doc = build_keys_doc(&m.repo, None, now_ms(), KEYS_EXPIRES_DAYS, &[]).unwrap();
         let keys_file = m.keys_file.clone();

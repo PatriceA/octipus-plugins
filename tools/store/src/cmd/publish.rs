@@ -483,31 +483,6 @@ pub struct Built {
     pub warnings: Vec<String>,
 }
 
-/// The major version of Node, when the CLI runs on it, against .node-version.
-fn node_problem(cli: &Cli, warnings: &mut Vec<String>) -> Result<()> {
-    if cli.binary.is_some() {
-        return Ok(());
-    }
-    let pinned = read_text_under(&repo_root(), ".node-version", 64, true)?.unwrap_or_default();
-    let pinned = pinned.trim().trim_start_matches('v').to_string();
-    if pinned.is_empty() {
-        return Ok(());
-    }
-    let out = Command::new("node").arg("--version").stdin(Stdio::null()).output().map_err(|e| anyhow!("node: {e}"))?;
-    let here = String::from_utf8_lossy(&out.stdout).trim().trim_start_matches('v').to_string();
-    if pinned != here {
-        let major = |v: &str| v.split('.').next().unwrap_or("").to_string();
-        if major(&pinned) != major(&here) {
-            bail!(
-                "this is Node {here}; CI builds with {pinned} (.node-version). Use Node {} here, or the tarballs will not match CI's.",
-                major(&pinned)
-            );
-        }
-        warnings.push(format!("Node {here} here, {pinned} in CI (.node-version): if the hash compare fails, use {pinned}"));
-    }
-    Ok(())
-}
-
 pub fn publish_build(o: BuildOpts) -> Result<Built> {
     let BuildOpts {
         root,
@@ -543,14 +518,13 @@ pub fn publish_build(o: BuildOpts) -> Result<Built> {
         None => repo_root_pubs(&root)?,
     };
 
-    // 0. The CLI (and Node, when the CLI runs on it: the tarball's deflate stream comes from its zlib).
+    // 0. The CLI.
     let cli = Cli::new(&repo_root())?;
-    node_problem(&cli, &mut warnings)?;
     let missing = cli.missing_subcommands()?;
     if !missing.is_empty() {
         bail!(
             "the Octipus CLI has no {}: update the checkout ($OCTIPUS) to the commit in OCTIPUS_REF",
-            missing.iter().map(|c| format!("`octi plugin {c}`")).collect::<Vec<_>>().join(", ")
+            missing.iter().map(|c| format!("`octipus plugin {c}`")).collect::<Vec<_>>().join(", ")
         );
     }
 
@@ -702,7 +676,7 @@ pub fn publish_build(o: BuildOpts) -> Result<Built> {
             let pp = permissions_problems(&permissions);
             if !pp.is_empty() {
                 bail!(
-                    "{} {}: octi plugin permissions is not in the shape an index carries:\n{}",
+                    "{} {}: octipus plugin permissions is not in the shape an index carries:\n{}",
                     p.name,
                     p.version,
                     pp.iter().map(|x| format!("  - {x}")).collect::<Vec<_>>().join("\n")
@@ -861,9 +835,15 @@ pub fn publish_build(o: BuildOpts) -> Result<Built> {
     r
 }
 
-/// Build the site from `index_file` into `site_out` (Astro, static, under Node).
+/// Build the site from `index_file` into `site_out` (Astro, static, under
+/// Node), with the data this tool computes for it (`store site-data`).
 fn build_site(index_file: &Path, site_out: &Path, log: &mut dyn FnMut(&str), stats_file: Option<&Path>) -> Result<()> {
     let repo = repo_root();
+    let index: Value = serde_json::from_slice(&read_regular(index_file, 64 * 1024 * 1024)?)?;
+    let stats = stats_file.map(|f| -> Result<Value> { Ok(serde_json::from_slice(&read_regular(f, 16 * 1024 * 1024)?)?) }).transpose()?;
+    let data = crate::cmd::site_data::site_data(&index, stats.as_ref())?;
+    let data_file = site_out.with_extension("site-data.json");
+    std::fs::write(&data_file, pretty_nl(&data))?;
     let astro = repo.join("node_modules").join("astro").join("bin").join("astro.mjs");
     if !astro.exists() {
         bail!("Astro is not installed: run npm ci --ignore-scripts in octipus-plugins first");
@@ -876,6 +856,7 @@ fn build_site(index_file: &Path, site_out: &Path, log: &mut dyn FnMut(&str), sta
         .arg("--silent")
         .current_dir(&repo)
         .env("MARKETPLACE_INDEX", index_file)
+        .env("MARKETPLACE_SITE_DATA", &data_file)
         .env("SITE_OUT", site_out)
         .env("ASTRO_TELEMETRY_DISABLED", "1")
         .env_remove("MARKETPLACE_STATS")
@@ -883,7 +864,9 @@ fn build_site(index_file: &Path, site_out: &Path, log: &mut dyn FnMut(&str), sta
     if let Some(f) = stats_file {
         c.env("MARKETPLACE_STATS", f);
     }
-    let r = c.stdin(Stdio::null()).output().map_err(|e| anyhow!("node: {e}"))?;
+    let r = c.stdin(Stdio::null()).output().map_err(|e| anyhow!("node: {e}"));
+    let _ = std::fs::remove_file(&data_file);
+    let r = r?;
     if !r.status.success() {
         let text = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
         let lines: Vec<&str> = text.trim().split('\n').collect();

@@ -10,7 +10,7 @@ use store::octi::Cli;
 fn octi_cli_is_refused_by_the_cli_and_the_key_session() {
     pinned_octipus();
     let root = repo_root();
-    std::env::set_var("OCTI_CLI", "octi plugin");
+    std::env::set_var("OCTI_CLI", "octipus plugin");
     assert_match!(err(Cli::new(&root)), "OCTI_CLI is set");
     assert_match!(err(Cli::pinned(&root, &root)), "OCTI_CLI is set");
     std::env::remove_var("OCTI_CLI");

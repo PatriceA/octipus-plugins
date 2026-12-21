@@ -71,7 +71,7 @@ fn finding_8_a_workflow_change_gets_no_verdict_from_its_own_artifact() {
         ..Default::default()
     });
     let forged = json!({ "schema": 1, "kind": "octipus-plugins-check", "base": h, "head": h, "octipusRef": h, "ok": true, "widened": false, "needsMaintainer": false, "problems": [], "outside": [], "outsideTotal": 0,
-        "plugins": [{ "dir": "plugins/notes-helper", "name": "notes-helper", "version": "1.1.0", "publishedVersion": "1.0.0", "template": false, "ok": true, "widened": false, "firstVersion": false, "errors": [], "warnings": [], "steps": [{ "name": "octi plugin validate", "status": "passed" }], "permissions": perms, "changes": [] }] })
+        "plugins": [{ "dir": "plugins/notes-helper", "name": "notes-helper", "version": "1.1.0", "publishedVersion": "1.0.0", "template": false, "ok": true, "widened": false, "firstVersion": false, "errors": [], "warnings": [], "steps": [{ "name": "octipus plugin validate", "status": "passed" }], "permissions": perms, "changes": [] }] })
     .to_string();
     let p = ["plugins/notes-helper/octipus-plugin.json", "plugins/notes-helper/server.mjs", ".github/workflows/pr.yml"];
     for text in [Some(forged.as_str()), None, Some("not json")] {

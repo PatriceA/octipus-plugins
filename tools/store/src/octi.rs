@@ -1,20 +1,19 @@
-//! The one door to the Octipus CLI (`octi plugin …`).
+//! The one door to the Octipus CLI (`octipus plugin …`, the Rust binary).
 //!
 //! Hashing, packing, signing, permissions and validation are Octipus's own:
 //! this repository never reimplements them, it calls the CLI. Two ways:
 //!
-//! - `OCTIPUS_CLI` names an executable (the Rust `octipus`): it runs as
+//! - `OCTIPUS_CLI` names an `octipus` executable: it runs as
 //!   `$OCTIPUS_CLI plugin <cmd> <args…>`. A binary carries no commit, so it is
 //!   not checked against OCTIPUS_REF: whoever sets it vouches for it.
-//! - otherwise the Node CLI of an Octipus checkout ($OCTIPUS, default
-//!   ../octipus): `$OCTIPUS/node_modules/.bin/tsx --tsconfig
-//!   $OCTIPUS/tsconfig.json $OCTIPUS/scripts/plugin.ts <cmd> <args…>`, never
-//!   through npx, after checking the checkout: HEAD is exactly OCTIPUS_REF and
-//!   `git status` shows nothing. The key session (`strict`) also requires
-//!   OCTIPUS_REF to be an ancestor of the checkout's origin/main.
+//! - otherwise the binary built in an Octipus checkout ($OCTIPUS, default
+//!   ../octipus): `$OCTIPUS/rust/target/release/octipus plugin <cmd> <args…>`
+//!   (`cargo build --release -p octipus --locked` in `$OCTIPUS/rust`), after
+//!   checking the checkout: HEAD is exactly OCTIPUS_REF and `git status`
+//!   shows nothing. The key session (`strict`) also requires OCTIPUS_REF to
+//!   be an ancestor of the checkout's origin/main.
 //!
-//! `OCTI_CLI` (the old override) is refused. The CLI's environment is the
-//! caller's without NODE_OPTIONS (which could load code into it).
+//! `OCTI_CLI` (the override of the Node era) is refused.
 
 use crate::git::is_hex40;
 use crate::safe_fs::read_regular_file;
@@ -44,7 +43,7 @@ pub fn octipus_ref(root: &Path) -> Result<String> {
     Ok(line.to_string())
 }
 
-/// The Octipus checkout the Node CLI runs from.
+/// The Octipus checkout the CLI is built in.
 pub fn octipus_dir(root: &Path) -> PathBuf {
     match std::env::var_os("OCTIPUS").filter(|v| !v.is_empty()) {
         Some(d) => std::path::absolute(d).unwrap_or_default(),
@@ -52,12 +51,47 @@ pub fn octipus_dir(root: &Path) -> PathBuf {
     }
 }
 
+/// The CLI built in the Octipus checkout `dir`, after checking the
+/// checkout: HEAD exactly `r#ref`, clean, and (`strict`, the key session)
+/// `r#ref` an ancestor of its origin/main.
+pub fn checkout_cli(dir: &Path, r#ref: &str, strict: bool) -> Result<PathBuf> {
+    let d = dir.display();
+    let bin = cli_path(dir);
+    if !bin.is_file() {
+        bail!("{} is missing: build the CLI in a checkout of PatriceA/octipus at the commit in OCTIPUS_REF (cargo build --release -p octipus --locked in {d}/rust), set OCTIPUS to that checkout, or set OCTIPUS_CLI to an octipus binary.", bin.display());
+    }
+    let Some(head) = git_in(dir, &["rev-parse", "HEAD"]) else {
+        if strict {
+            bail!("{d} is not a git checkout of PatriceA/octipus (set OCTIPUS)");
+        }
+        bail!("{d} is not a git checkout of PatriceA/octipus");
+    };
+    if head != r#ref {
+        if strict {
+            bail!("{d} is at {head}, not OCTIPUS_REF {}", r#ref);
+        }
+        bail!("{d} is at {}, not OCTIPUS_REF {}: git -C {d} checkout {}", js_slice(&head, 12), js_slice(r#ref, 12), r#ref);
+    }
+    let dirty = git_in(dir, &["status", "--porcelain", "--untracked-files=all"]).unwrap_or_default();
+    if !dirty.is_empty() {
+        let shown = dirty.split('\n').take(10).collect::<Vec<_>>().join("\n");
+        if strict {
+            bail!("{d} is not clean:\n{shown}");
+        }
+        bail!("{d} has local changes; the CLI must be exactly OCTIPUS_REF:\n{shown}");
+    }
+    if strict && git_in(dir, &["merge-base", "--is-ancestor", r#ref, "origin/main"]).is_none() {
+        bail!("OCTIPUS_REF {} is not an ancestor of origin/main in {d} (git -C {d} fetch origin main)", r#ref);
+    }
+    Ok(bin)
+}
+
 fn git_in(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git").arg("-C").arg(dir).args(args).stdin(Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// What `octi plugin <cmd>` printed and how it exited.
+/// What `octipus plugin <cmd>` printed and how it exited.
 pub struct Out {
     pub code: i32,
     pub stdout: String,
@@ -82,7 +116,7 @@ impl Cli {
     }
 
     /// The CLI for the key session (sign, keys): OCTIPUS_REF of `ref_repo`,
-    /// and the Node checkout's origin/main must contain it.
+    /// and the checkout's origin/main must contain it.
     pub fn pinned(repo: &Path, ref_repo: &Path) -> Result<Cli> {
         Self::open(repo, ref_repo, true)
     }
@@ -112,76 +146,29 @@ impl Cli {
                 binary: Some(bin),
             });
         }
-        let dir = octipus_dir(repo);
-        let d = dir.display();
-        if !strict && !dir.join("scripts").join("plugin.ts").exists() {
-            bail!("No Octipus checkout at {d} (scripts/plugin.ts is missing). Set OCTIPUS to a checkout of PatriceA/octipus at the commit in OCTIPUS_REF, with npm ci --ignore-scripts run in it, or OCTIPUS_CLI to an octipus binary.");
-        }
-        let tsx = dir.join("node_modules").join(".bin").join("tsx");
-        if !strict && std::fs::symlink_metadata(&tsx).is_err() {
-            bail!("{} is missing: run npm ci --ignore-scripts in {d} (never npx, which would fetch tsx from the registry)", tsx.display());
-        }
-        let Some(head) = git_in(&dir, &["rev-parse", "HEAD"]) else {
-            if strict {
-                bail!("{d} is not a git checkout of PatriceA/octipus (set OCTIPUS)");
-            }
-            bail!("{d} is not a git checkout of PatriceA/octipus");
-        };
-        if head != r#ref {
-            if strict {
-                bail!("{d} is at {head}, not OCTIPUS_REF {}", r#ref);
-            }
-            bail!("{d} is at {}, not OCTIPUS_REF {}: git -C {d} checkout {}", js_slice(&head, 12), js_slice(&r#ref, 12), r#ref);
-        }
-        let dirty = git_in(&dir, &["status", "--porcelain", "--untracked-files=all"]).unwrap_or_default();
-        if !dirty.is_empty() {
-            let shown = dirty.split('\n').take(10).collect::<Vec<_>>().join("\n");
-            if strict {
-                bail!("{d} is not clean:\n{shown}");
-            }
-            bail!("{d} has local changes; the CLI must be exactly OCTIPUS_REF:\n{shown}");
-        }
-        if strict {
-            if git_in(&dir, &["merge-base", "--is-ancestor", &r#ref, "origin/main"]).is_none() {
-                bail!("OCTIPUS_REF {} is not an ancestor of origin/main in {d} (git -C {d} fetch origin main)", r#ref);
-            }
-            if std::fs::symlink_metadata(&tsx).is_err() {
-                bail!("{} is missing: npm ci --ignore-scripts in {d}", tsx.display());
-            }
-        }
-        let pre = vec![
-            "--tsconfig".into(),
-            dir.join("tsconfig.json").display().to_string(),
-            dir.join("scripts").join("plugin.ts").display().to_string(),
-        ];
+        let bin = checkout_cli(&octipus_dir(repo), &r#ref, strict)?;
         Ok(Cli {
-            exe: tsx,
-            pre,
+            exe: bin,
+            pre: vec!["plugin".into()],
             r#ref,
             strict,
             binary: None,
         })
     }
 
-    /// Run `octi plugin <cmd> <args…>`; `input` goes to its stdin (a
+    /// Run `octipus plugin <cmd> <args…>`; `input` goes to its stdin (a
     /// passphrase for `--passphrase-file -`), otherwise stdin is closed.
     /// An exit code outside `ok_codes` is an error with the end of its output.
     pub fn run(&self, cmd: &str, args: &[&str], input: Option<&str>, ok_codes: &[i32]) -> Result<Out> {
-        let shown = format!("octi plugin {cmd} {}", args.join(" ")).trim().to_string();
-        let name = if self.strict { format!("octi plugin {cmd}") } else { shown.clone() };
+        let shown = format!("octipus plugin {cmd} {}", args.join(" ")).trim().to_string();
+        let name = if self.strict { format!("octipus plugin {cmd}") } else { shown.clone() };
         let mut c = Command::new(&self.exe);
         c.args(&self.pre)
             .arg(cmd)
             .args(args)
-            .env_remove("NODE_OPTIONS")
             .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if !self.strict {
-            if let Ok(cwd) = std::env::current_dir() {
-                c.env("OCTI_USER_CWD", cwd);
-            }
-        }
         let mut child = c.spawn().map_err(|e| anyhow!("{name}: {e}"))?;
         if let Some(text) = input {
             let mut stdin = child.stdin.take().unwrap();
@@ -213,7 +200,7 @@ impl Cli {
         };
         let stdout = out_t.join().unwrap_or_default();
         let stderr = err_t.join().unwrap_or_default();
-        // Killed by a signal: Node reports a null code.
+        // Killed by a signal: no exit code ("null").
         let code = status.code();
         if !code.is_some_and(|c| ok_codes.contains(&c)) {
             let code_s = code.map_or("null".to_string(), |c| c.to_string());
@@ -241,9 +228,9 @@ impl Cli {
         let r = self.run(cmd, &a, None, ok_codes)?;
         serde_json::from_str(&r.stdout).map_err(|_| {
             if self.strict {
-                anyhow!("octi plugin {cmd}: no JSON on stdout")
+                anyhow!("octipus plugin {cmd}: no JSON on stdout")
             } else {
-                let shown = format!("octi plugin {cmd} {}", a.join(" "));
+                let shown = format!("octipus plugin {cmd} {}", a.join(" "));
                 let err = if r.stderr.is_empty() { String::new() } else { format!("\n{}", tail(&r.stderr, 2000)) };
                 anyhow!("{}: expected JSON on stdout, got:\n{}{err}", shown.trim(), js_slice(&r.stdout, 2000))
             }
@@ -256,8 +243,40 @@ impl Cli {
     pub fn hash(&self, dir: &Path) -> Result<Value> {
         self.json("hash", &[&abs(dir)], &[0])
     }
+    /// Pack `dir` into `out`. A runtime "wasm" package is first rebuilt in
+    /// the sandbox and refused unless its component is byte-identical, then
+    /// packed as shipped (`--prebuilt`): `pack` alone would rebuild it outside
+    /// the sandbox.
     pub fn pack(&self, dir: &Path, out: &Path) -> Result<Value> {
-        self.json("pack", &[&abs(dir), "--out", &abs(out)], &[0])
+        let mut a = vec![abs(dir), "--out".into(), abs(out)];
+        if let Some(m) = crate::wasm::wasm_manifest(dir)? {
+            let problems = crate::wasm::rebuild_problems(self, dir, &m, &mut |_| {});
+            if !problems.is_empty() {
+                bail!("{}", problems.join("; "));
+            }
+            if !self.packs_prebuilt() {
+                bail!("this Octipus CLI cannot pack a runtime \"wasm\" package as shipped (`octipus plugin pack --prebuilt`); its `pack` would rebuild it outside the sandbox. Move OCTIPUS_REF to a commit that has it.");
+            }
+            a.push("--prebuilt".into());
+        }
+        self.json("pack", &a.iter().map(String::as_str).collect::<Vec<_>>(), &[0])
+    }
+    /// Rebuild a runtime "wasm" package's component from its source in the
+    /// OS sandbox, offline, and compare it with the shipped one:
+    /// `{ ok, identical, entry, shipped, built }` or `{ ok: false, error }`.
+    pub fn build_check(&self, dir: &Path, target_dir: &Path) -> Result<Value> {
+        let a = [abs(dir), "--check".into(), "--target-dir".into(), abs(target_dir)];
+        let r = self.run("build", &a.iter().map(String::as_str).collect::<Vec<_>>(), None, &[0, 1])?;
+        serde_json::from_str(&r.stdout).map_err(|_| anyhow!("octipus plugin build --check: expected JSON on stdout, got:\n{}{}", js_slice(&r.stdout, 2000), tail(&r.stderr, 2000)))
+    }
+    /// The shipped component's contract check under wasmtime (initialize,
+    /// tools/list against the manifest, every tool against a fake host API); exit 1 on problems.
+    pub fn test_prebuilt(&self, dir: &Path) -> Result<Out> {
+        self.run("test", &[&abs(dir), "--prebuilt"], None, &[0, 1])
+    }
+    /// Whether `pack` takes `--prebuilt` (packs a wasm package's shipped component without building it).
+    pub fn packs_prebuilt(&self) -> bool {
+        self.run("pack", &["--help"], None, &[0]).is_ok_and(|o| o.stdout.contains("--prebuilt"))
     }
     pub fn permissions(&self, dir: &Path) -> Result<Value> {
         self.json("permissions", &[&abs(dir)], &[0])
@@ -281,9 +300,9 @@ impl Cli {
         self.run(cmd, &a, Some(passphrase), &[0])
     }
 
-    /// The subcommands the CLI lists in its help.
+    /// The subcommands the CLI lists in its help (clap's `Commands:` list).
     pub fn subcommands(&self) -> Result<BTreeSet<String>> {
-        static CMD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s+(?:octi|octipus) plugin ([a-z][a-z-]*)").unwrap());
+        static CMD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^  ([a-z][a-z-]*)(?:\s|$)").unwrap());
         let out = self.run("help", &[], None, &[0])?;
         Ok(CMD.captures_iter(&out.stdout).map(|m| m[1].to_string()).collect())
     }
@@ -308,6 +327,11 @@ fn tail(s: &str, n: usize) -> &str {
         skip = skip.saturating_sub(c.len_utf16());
     }
     ""
+}
+
+/// Where the checkout `dir` builds the CLI.
+pub fn cli_path(dir: &Path) -> PathBuf {
+    dir.join("rust").join("target").join("release").join("octipus")
 }
 
 /// An absolute path as a string.

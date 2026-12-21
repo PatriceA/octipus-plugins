@@ -2,7 +2,7 @@
 
 use store::cmd;
 
-const USAGE: &str = "usage: store <check|build|test-plugins|report|stats|keys|sign|publish|release> [options]";
+const USAGE: &str = "usage: store <check|build|test-plugins|report|stats|site-data|keys|sign|publish|release> [options]";
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
@@ -16,6 +16,7 @@ fn main() {
         "test-plugins" => cmd::test_plugins::main(rest),
         "report" => cmd::report::main(rest),
         "stats" => cmd::stats::main(rest),
+        "site-data" => cmd::site_data::main(rest),
         "keys" => cmd::keys::main(rest),
         "sign" => cmd::sign::main(rest),
         "publish" => cmd::publish::main(rest),

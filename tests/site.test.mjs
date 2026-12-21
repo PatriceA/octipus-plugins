@@ -5,8 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { buildIndex, serializeIndex } from '../scripts/lib/index-v2.mjs';
-import { assertCleanPages, buildSite, htmlPages } from './helpers.mjs';
+import { assertCleanPages, buildSite, htmlPages, writeIndex } from './helpers.mjs';
 import { readerPermissions, withStore } from './fixtures/permissions.mjs';
 import { scriptHashes } from '../site/src/lib/inline-scripts.mjs';
 import { auditPage } from '../site/src/lib/page-audit.mjs';
@@ -16,7 +15,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const fixture = join(import.meta.dirname, 'fixtures', 'plugins', 'reader');
 // The CLI's permissions for the reader fixture, with a command and a
-// schedule added (octi plugin permissions --json).
+// schedule added (octipus plugin permissions --json).
 // With a per-user store (store:read and store:write, a 5 MB quota).
 const permissions = withStore({ ...readerPermissions(), host: [...readerPermissions().host, 'store:read', 'store:write'].sort() }, { quotaBytes: 5 * 1024 * 1024 });
 permissions.contributions.commands = [{ name: 'read', tool: 'read_url' }];
@@ -50,12 +49,12 @@ test('companion services explain their target, data access and separate deployme
   const out=join(tmp,'companions');
   const companion={"id":"host-collector","title":"Host telemetry collector","description":"Optional read-only service providing CPU, RAM and AMD GPU metrics. Engine metrics work without it.","optional":true,"runsOn":"The Linux machine hosting the engine; use the physical host for physical RAM readings","platforms":["linux"],"requirements":["Python 3.9 or newer","systemd 247 or newer","Readable Linux procfs and AMD DRM sysfs for GPU readings"],"dataAccess":["CPU and RAM counters from /proc","AMD GPU counters from /sys","Optional process RSS and cgroup memory counters"],"privileges":"Administrator installs the service and provisions its credential. Runtime uses an unprivileged dynamic user with read-only system access.","installation":"manual","bundle":"collector/llama-monitor-collector.tar.gz","guide":"collector/README.md"};
   const record={...rec('1.0.0','2026-11-01T00:00:00Z'),apiVersion:'1.1.0',permissions:{...permissions,apiVersion:'1.1.0',companions:[companion]}};
-  const index=buildIndex({
+  const records = ({
     published:{reader:{'1.0.0':record}},
     sources:{reader:{listing:JSON.parse(readFileSync(join(fixture,'marketplace.json'),'utf8')),readme:'Fixture with companion',changelog:'## 1.0.0'}},
     revoked:{packages:[],keys:[]},generatedAt:'2026-11-10T00:00:00Z',expires:'2026-12-10T00:00:00Z',
   });
-  const indexFile=join(tmp,'companions-index.json');writeFileSync(indexFile,serializeIndex(index));
+  const indexFile=join(tmp,'companions-index.json');writeIndex(records,indexFile);
   buildSite(out,indexFile);
   const page=readFileSync(join(out,'reader','index.html'),'utf8');
   assert.match(page,/Companion services/);
@@ -68,7 +67,7 @@ test('companion services explain their target, data access and separate deployme
 
 test('with fixture data', () => {
   const out = join(tmp, 'fixture');
-  const index = buildIndex({
+  const records = ({
     published: { reader: { '0.9.0': rec('0.9.0', '2026-10-01T00:00:00Z'), '1.0.0': rec('1.0.0', '2026-11-01T00:00:00Z') } },
     sources: { reader: { listing: JSON.parse(readFileSync(join(fixture, 'marketplace.json'), 'utf8')), readme: readFileSync(join(fixture, 'README.md'), 'utf8'), changelog: readFileSync(join(fixture, 'CHANGELOG.md'), 'utf8') } },
     revoked: { packages: [{ name: 'reader', version: '0.9.0', reason: 'a test revocation' }], keys: [] },
@@ -76,7 +75,7 @@ test('with fixture data', () => {
     expires: '2026-12-10T12:00:00Z',
   });
   const indexFile = join(tmp, 'index.json');
-  writeFileSync(indexFile, serializeIndex(index));
+  writeIndex(records, indexFile);
   const statsFile = join(tmp, 'stats.json');
   writeFileSync(statsFile, JSON.stringify({ generatedAt: '2026-11-10T00:00:00Z', downloads: { reader: 1234 } }));
   buildSite(out, indexFile, statsFile);
@@ -118,7 +117,7 @@ test('with fixture data', () => {
 test('H3: an index description is text, and the CSP allows only the source scripts', () => {
   const out = join(tmp, 'evil');
   const evil = { ...rec('1.0.0', '2026-11-01T00:00:00Z'), permissions: { ...permissions, name: 'evil' }, description: '<script>alert(document.domain)</script><img src=x onerror=alert(2)>' };
-  const index = buildIndex({
+  const records = ({
     published: { evil: { '1.0.0': evil } },
     sources: { evil: { listing: { title: 'Evil plugin', summary: 'An evil plugin here', category: 'utilities', license: 'MIT', author: { name: 'x' } }, readme: '<script>x</script>', changelog: '## 1.0.0\n' } },
     revoked: { packages: [], keys: [] },
@@ -126,7 +125,7 @@ test('H3: an index description is text, and the CSP allows only the source scrip
     expires: '2026-12-10T00:00:00Z',
   });
   const indexFile = join(tmp, 'evil-index.json');
-  writeFileSync(indexFile, serializeIndex(index));
+  writeIndex(records, indexFile);
   buildSite(out, indexFile);
   const page = readFileSync(join(out, 'evil', 'index.html'), 'utf8');
   assert.doesNotMatch(page, /<script>alert/);

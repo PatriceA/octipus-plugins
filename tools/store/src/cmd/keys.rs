@@ -16,7 +16,7 @@
 //!     "revokedKeys": [{ "keyId", "reason" }] }
 //!
 //! and signed over `octipus-marketplace-keys/v1\nsha256:<hex of its exact
-//! bytes>` into keys.json.sig by the pinned CLI's `octi plugin sign-keys`.
+//! bytes>` into keys.json.sig by the pinned CLI's `octipus plugin sign-keys`.
 //!
 //! `sign`, in order, stopping at the first doubt:
 //!  1. This repository clean, on main, equal to origin/main (fetched); the pinned CLI.
@@ -284,7 +284,7 @@ pub struct SignedKeys {
 }
 
 /// Write `doc` as keys.json into the new directory `out_dir` and sign it with
-/// the root key through the pinned CLI (`octi plugin sign-keys`); verify the
+/// the root key through the pinned CLI (`octipus plugin sign-keys`); verify the
 /// result with `roots`. No key is ever read here.
 pub fn sign_keys_doc(repo: &Path, ref_repo: &Path, doc: &Value, key: Option<&str>, passphrase: &str, out_dir: &Path, roots: &[String], now: i64) -> Result<SignedKeys> {
     if roots.is_empty() {
@@ -298,7 +298,7 @@ pub fn sign_keys_doc(repo: &Path, ref_repo: &Path, doc: &Value, key: Option<&str
     write_new(&file, serialize_keys(doc).as_bytes(), 0o644)?;
     let (f, k) = (file.display().to_string(), key_path.display().to_string());
     if let Err(e) = cli.with_passphrase("sign-keys", &[&f, "--key", &k], passphrase) {
-        bail!("the pinned Octipus CLI did not sign keys.json (octi plugin sign-keys): {e}");
+        bail!("the pinned Octipus CLI did not sign keys.json (octipus plugin sign-keys): {e}");
     }
     let v = verify_keys_json(
         &read_regular(&file, 256 * 1024 * 1024)?,

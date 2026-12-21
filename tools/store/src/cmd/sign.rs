@@ -168,7 +168,7 @@ pub fn check_private_key(key: Option<&str>, repo: &Path, what: &str) -> Result<P
     }
     let pem = String::from_utf8_lossy(&read_regular(&key_path, 64 * 1024)?).into_owned();
     if !pem.contains("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
-        bail!("--key {key} is not an encrypted key (octi plugin keygen --passphrase-file -)");
+        bail!("--key {key} is not an encrypted key (octipus plugin keygen --passphrase-file -)");
     }
     if std::fs::symlink_metadata(&key_path)?.mode() & 0o077 != 0 {
         bail!("--key {key} is readable by other users: chmod 600 it");

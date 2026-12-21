@@ -20,7 +20,7 @@ use store::cmd::build::build;
 use store::cmd::keys::{build_keys_doc, KEYS_EXPIRES_DAYS};
 use store::cmd::publish::{bypass_phrase, publish_build, publish_finish, BuildOpts, Built, FinishOpts, Finished};
 use store::cmd::sign::{sign, SignOpts, Signed};
-use store::octi::{octipus_ref, Cli};
+use store::octi::{checkout_cli, cli_path, octipus_ref, Cli};
 use store::trust::{extract_tarball, fingerprint};
 use store::util::{now_ms, parse_iso, sha256_hex};
 
@@ -580,25 +580,34 @@ fn extract_tarball_takes_files_and_directories_only() {
     assert_match!(err(extract_tarball(&fs::read(t.join("dotdot.tar.gz")).unwrap(), &t.join("out2"))), "safe relative path");
 }
 
-// H7: only the pinned CLI, exactly at OCTIPUS_REF and clean, started through its own tsx.
+// H7: only the pinned CLI: the binary of a checkout exactly at OCTIPUS_REF, clean.
 fn h7_pin(e: &E2e) {
     let root = repo_root();
     let r = octipus_ref(&root).unwrap();
     assert_match!(r, "^[0-9a-f]{40}$");
-    let dir = pinned_octipus();
     Cli::new(&root).unwrap();
+    // A checkout with a built CLI, at a commit.
+    let co = e.fresh("checkout");
+    git_init(&co);
+    fs::write(co.join(".gitignore"), "/rust/target/\n").unwrap();
+    git(&co, &["add", "-A"]);
+    git(&co, &["commit", "-q", "-m", "c"]);
+    let head = git(&co, &["rev-parse", "HEAD"]);
+    assert_match!(err(checkout_cli(&co, &head, false)), "is missing: build the CLI");
+    fs::create_dir_all(co.join("rust/target/release")).unwrap();
+    fs::write(cli_path(&co), "").unwrap();
+    assert_eq!(checkout_cli(&co, &head, false).unwrap(), cli_path(&co));
     // Another commit than OCTIPUS_REF.
-    let other = e.fresh("ref-other");
-    fs::create_dir(&other).unwrap();
-    fs::write(other.join("OCTIPUS_REF"), format!("{}\n", "0".repeat(40))).unwrap();
-    assert_match!(err(Cli::new(&other)), "not OCTIPUS_REF");
+    assert_match!(err(checkout_cli(&co, &"0".repeat(40), false)), "not OCTIPUS_REF");
     // Local changes.
-    let readme = dir.join("README.md");
-    let was = fs::read(&readme).unwrap();
-    fs::write(&readme, [was.as_slice(), b"\nlocal change\n"].concat()).unwrap();
-    let dirty = Cli::new(&root).map(|_| ());
-    fs::write(&readme, &was).unwrap();
-    assert_match!(err(dirty), "local changes");
+    fs::write(co.join("README.md"), "local change\n").unwrap();
+    assert_match!(err(checkout_cli(&co, &head, false)), "local changes");
+    assert_match!(err(checkout_cli(&co, &head, true)), "is not clean");
+    fs::remove_file(co.join("README.md")).unwrap();
+    // The key session: on origin/main only.
+    assert_match!(err(checkout_cli(&co, &head, true)), "not an ancestor of origin/main");
+    git(&co, &["update-ref", "refs/remotes/origin/main", &head]);
+    checkout_cli(&co, &head, true).unwrap();
     // OCTI_CLI, in a process of its own.
     let o = Command::new(store_bin())
         .args(["sign", "--plan", "x"])

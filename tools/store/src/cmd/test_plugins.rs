@@ -7,15 +7,22 @@
 //! For each changed plugin directory, exported from git (regular files only)
 //! into a temporary copy: its tests (`npm test --ignore-scripts` when its
 //! package.json has a test script), and a smoke run of its server
-//! (`initialize`, `tools/list`), both in bwrap, no network. There is no
+//! (`initialize`, `tools/list`), both in bwrap, no network. A runtime "wasm"
+//! package instead has its component rebuilt from its source in the OS
+//! sandbox, offline, and compared byte for byte with the shipped one
+//! (src/wasm.rs), then the shipped component's contract check
+//! (`octipus plugin test --prebuilt`: initialize, tools/list against the
+//! manifest, every tool against a fake host API) under wasmtime. There is no
 //! unsandboxed fallback: without a working bwrap it fails.
 
 use crate::args::{Args, Kind};
 use crate::git::{changed_paths, check_commit, export_tree, git};
+use crate::octi::Cli;
 use crate::repo::{changed_plugin_dirs, repo_root, MANIFEST, PLUGINS_DIR};
 use crate::safe_fs::{check_rel_path, read_text_under, SafeDir};
 use crate::smoke::{bwrap_works, sandbox_run, smoke_run};
 use crate::util::{parse_json, truthy, Result};
+use crate::wasm::rebuild_problems;
 use anyhow::bail;
 use serde_json::Value;
 use std::path::Path;
@@ -64,7 +71,28 @@ pub fn test_plugin(dir: &Path, log: &mut dyn FnMut(&str)) -> Vec<String> {
     } else {
         log("  no test script");
     }
-    if manifest.get("runtime").and_then(Value::as_str) != Some("in-process") {
+    if manifest.get("runtime").and_then(Value::as_str) == Some("wasm") {
+        let rebuilt = match Cli::new(&repo_root()) {
+            Ok(cli) => {
+                let mut p = rebuild_problems(&cli, dir, &manifest, log);
+                if p.is_empty() {
+                    log("  contract check of the shipped component (wasmtime, fake host API)");
+                    match cli.test_prebuilt(dir) {
+                        Ok(t) => {
+                            log(&indent(&format!("{}{}", t.stdout, t.stderr), 40));
+                            if t.code != 0 {
+                                p.push("octipus plugin test --prebuilt failed".into());
+                            }
+                        }
+                        Err(e) => p.push(format!("octipus plugin test --prebuilt: {e}")),
+                    }
+                }
+                p
+            }
+            Err(e) => vec![e.to_string()],
+        };
+        problems.extend(rebuilt);
+    } else if manifest.get("runtime").and_then(Value::as_str) != Some("in-process") {
         log("  smoke run (sandboxed, no network)");
         let s = smoke_run(dir, &manifest, Duration::from_secs(20));
         if !s.ok {

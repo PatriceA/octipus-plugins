@@ -11,7 +11,11 @@ the version from the marketplace, merged or not. You need no key.
 Copy [`plugins/_template/`](plugins/_template/) to `plugins/<name>/`, where
 `<name>` is your plugin's name (lower case, `a-z0-9-`, 2-50 characters). The
 directory and the manifest's `name` must match. Directories starting with
-`_` are never published.
+`_` are never published. For a plugin written in Rust (runtime `wasm`, a
+WebAssembly component), start from
+[`plugins/_template-rust/`](plugins/_template-rust/) instead: commit its
+source, `Cargo.lock` and the built component together; the store rebuilds
+the component in a sandbox and refuses it unless the bytes are identical.
 
 A submission is one directory with:
 
@@ -67,7 +71,7 @@ screenshots you name in `marketplace.json` live in the directory too.
 - **No `octipus-plugin.sig`** in the submission: the key holder signs.
 - **Regular files only.** A symbolic link or a submodule anywhere in the
   pull request fails it, as does a legacy plugin (`plugin.json` without
-  `octipus-plugin.json`: convert it with `octi plugin convert`).
+  `octipus-plugin.json`: convert it to a plugin package).
 - **A plain version** (`1.2.0`, `1.2.0-rc.1`), never with build metadata
   (`1.2.0+x` would compare equal to `1.2.0`), and a name that is not reserved
   (`keys`, `dl`, `publish`, `index`, … are paths of the site).
@@ -85,29 +89,34 @@ screenshots you name in `marketplace.json` live in the directory too.
 
 ## 3. Check it locally
 
-You need Node 24, Rust (stable) and a checkout of
+You need Rust and a checkout of
 [Octipus](https://github.com/PatriceA/octipus) next to this repository
-(`../octipus`, at the commit in `OCTIPUS_REF`, clean, with
-`npm ci --ignore-scripts` run in it), or `OCTIPUS` pointing at one:
+(`../octipus`, at the commit in `OCTIPUS_REF`, clean), or `OCTIPUS`
+pointing at one, with its CLI built (its own toolchain, from
+`rust/rust-toolchain.toml`; add `wasm32-wasip2` for a Rust plugin):
 
 ```sh
+(cd ../octipus/rust && cargo build --release -p octipus --locked)  # once per OCTIPUS_REF
 cargo build --release --manifest-path tools/store/Cargo.toml
 git commit …                                                     # the check reads your commits, not the working tree
 tools/store/target/release/store check --plugin <name>           # the data checks, as CI's `check` job
 tools/store/target/release/store test-plugins --plugin <name>    # your tests and a smoke run, in bwrap, as CI's `test` job
 ```
 
-The first runs `octi plugin validate`, the `marketplace.json` schema and text
+The first runs `octipus plugin validate`, the `marketplace.json` schema and text
 rules, the README and changelog, the size limits, the version against
 `published.json`, and the permissions summary, and writes
 `check-summary.md`. The second runs `npm test --ignore-scripts` and starts
 your server (`initialize`, `tools/list`) in a bwrap sandbox with no network
 and a read-only system: your tests must not need the network or write
-outside their own directory and `/tmp`.
+outside their own directory and `/tmp`. For a Rust plugin it instead
+rebuilds your component from its source in the sandbox
+(`octipus plugin build --check`, which must report it identical) and runs
+its contract check (`octipus plugin test --prebuilt`).
 
 ## 4. Open the pull request
 
-CI checks your pull request with the base branch's scripts, never the ones
+CI checks your pull request with the base branch's store tool, never the one
 in your pull request, and posts the summary as a comment, for a fork too.
 For a new plugin it lists everything the plugin asks for; for an update, only
 what changed since the published version. Anything new or wider (a host
@@ -149,7 +158,7 @@ protection levels and budgets.
 You do not need the marketplace to share a plugin:
 
 - **Your own registry:** sign an index with your own key
-  (`octi plugin keygen`, `octi plugin sign-index`); an admin who trusts you
+  (`octipus plugin keygen`, `octipus plugin sign-index`); an admin who trusts you
   adds the registry and your key to their config.
 - **A direct install:** an admin installs from a directory or a signed
   tarball URL on their own host.

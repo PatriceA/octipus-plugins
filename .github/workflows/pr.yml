@@ -9,10 +9,13 @@ name: Plugin checks
 # base/ and built there) on the
 # pull request's tree (pr/), as data: nothing from the pull request runs, not
 # its tests, not its server, not its copy of tools/store, schema/ or
-# OCTIPUS_REF. The Octipus CLI is the one at the base's OCTIPUS_REF.
+# OCTIPUS_REF, and no runtime "wasm" component is built. The Octipus CLI is
+# the Rust `octipus` built from the base's OCTIPUS_REF.
 #
 # `test` runs the plugins' own tests and a smoke run of their servers in a
-# bwrap sandbox without network (`store test-plugins`, built from the base). It only
+# bwrap sandbox without network, and rebuilds a runtime "wasm" component in
+# the sandbox, byte for byte, before its contract check (`store
+# test-plugins`, built from the base, with the base's CLI). It only
 # passes or fails: it uploads nothing, and nothing it prints reaches the
 # report.
 #
@@ -34,7 +37,7 @@ jobs:
   check:
     name: Check changed plugins (data only)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -71,21 +74,41 @@ jobs:
           path: octipus
           persist-credentials: false
 
-      # The same Node as the publishing machine (.node-version): the tarball's
-      # deflate stream comes from Node's bundled zlib.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: base/.node-version
+      # The Rust release of the pinned Octipus (rust/rust-toolchain.toml) with
+      # the wasm32-wasip2 target, as the default: the CLI, the store tool and
+      # the rebuilds of runtime "wasm" packages all use it.
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' octipus/rust/rust-toolchain.toml)"
+          if [ -z "$channel" ]; then echo "::error::no channel in rust/rust-toolchain.toml"; exit 1; fi
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target wasm32-wasip2
+          rustup default "$channel"
+          rustc --version
 
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # The CLI built from OCTIPUS_REF, once per ref (rust/target is ignored by
+      # git, so the checkout stays clean). Saved right after the build, so a
+      # later failing step does not lose it.
+      - name: Restore the Octipus CLI
+        id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          toolchain: stable
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
+
+      - name: Build the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        working-directory: octipus/rust
+        run: cargo build --release -p octipus --locked
+
+      - name: Save the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
 
       - name: Build the store tool (the base commit's)
         run: cargo build --release --locked --manifest-path base/tools/store/Cargo.toml
-
-      - name: Install the CLI's dependencies (no lifecycle scripts)
-        run: npm ci --ignore-scripts --prefix octipus
 
       - name: Check
         id: check
@@ -120,7 +143,7 @@ jobs:
   test:
     name: Plugin tests (sandboxed)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -138,13 +161,57 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: base/.node-version
+      - name: Read the base's OCTIPUS_REF
+        id: ref
+        working-directory: base
+        run: |
+          ref="$(grep -v '^[[:space:]]*#' OCTIPUS_REF | grep -v '^[[:space:]]*$' | head -n 1 | tr -d '[:space:]')"
+          if ! printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::OCTIPUS_REF must be a full 40-hex commit id"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Check out the pinned Octipus CLI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          toolchain: stable
+          repository: PatriceA/octipus
+          ref: ${{ steps.ref.outputs.ref }}
+          path: octipus
+          persist-credentials: false
+
+      # The Rust release of the pinned Octipus (rust/rust-toolchain.toml) with
+      # the wasm32-wasip2 target, as the default: the CLI, the store tool and
+      # the rebuilds of runtime "wasm" packages all use it.
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' octipus/rust/rust-toolchain.toml)"
+          if [ -z "$channel" ]; then echo "::error::no channel in rust/rust-toolchain.toml"; exit 1; fi
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target wasm32-wasip2
+          rustup default "$channel"
+          rustc --version
+
+      # The CLI built from OCTIPUS_REF, once per ref (rust/target is ignored by
+      # git, so the checkout stays clean). Saved right after the build, so a
+      # later failing step does not lose it.
+      - name: Restore the Octipus CLI
+        id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
+
+      - name: Build the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        working-directory: octipus/rust
+        run: cargo build --release -p octipus --locked
+
+      - name: Save the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
 
       - name: Build the store tool (the base commit's)
         run: cargo build --release --locked --manifest-path base/tools/store/Cargo.toml
@@ -162,6 +229,7 @@ jobs:
 
       - name: Test in the sandbox
         env:
+          OCTIPUS: ${{ github.workspace }}/octipus
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
         run: base/tools/store/target/release/store test-plugins --repo pr --base "$BASE_SHA" --head "$HEAD_SHA"

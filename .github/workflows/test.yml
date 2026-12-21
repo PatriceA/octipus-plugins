@@ -3,7 +3,8 @@ name: Tests
 # The repository's own tests: the store tool's (tools/store, cargo test and
 # clippy) and the site's (npm test),
 # the site build, the regression tests of the security review, and the
-# end-to-end publish test (build, sign, finish) against the Octipus CLI at
+# end-to-end publish tests (build, sign, finish; a runtime "wasm" plugin
+# rebuilt in the sandbox) against the Rust Octipus CLI built from
 # OCTIPUS_REF (throwaway encrypted root and signing keys, the reader
 # fixture, a temporary marketplace repository). On a pull request this runs
 # the pull request's code with a read-only token and no secret.
@@ -24,9 +25,9 @@ permissions:
 
 jobs:
   test:
-    name: npm test
+    name: cargo test and npm test
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,28 +45,67 @@ jobs:
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the pinned Octipus CLI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: PatriceA/octipus
           ref: ${{ steps.ref.outputs.ref }}
           path: octipus
-          # All of it: the signing test checks OCTIPUS_REF is on origin/main.
+          # All of it: the key-session tests check OCTIPUS_REF is on origin/main.
           fetch-depth: 0
           persist-credentials: false
+
+      # The Rust release of the pinned Octipus (rust/rust-toolchain.toml) with
+      # the wasm32-wasip2 target, as the default: the CLI, the store tool and
+      # the rebuilds of runtime "wasm" packages all use it.
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' octipus/rust/rust-toolchain.toml)"
+          if [ -z "$channel" ]; then echo "::error::no channel in rust/rust-toolchain.toml"; exit 1; fi
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target wasm32-wasip2
+          rustup default "$channel"
+          rustc --version
+
+      # The CLI built from OCTIPUS_REF, once per ref (rust/target is ignored by
+      # git, so the checkout stays clean). Saved right after the build, so a
+      # later failing step does not lose it.
+      - name: Restore the Octipus CLI
+        id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
+
+      - name: Build the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        working-directory: octipus/rust
+        run: cargo build --release -p octipus --locked
+
+      - name: Save the Octipus CLI
+        if: steps.cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: octipus/rust/target/release/octipus
+          key: octipus-cli-${{ runner.os }}-${{ steps.ref.outputs.ref }}
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: market/.node-version
 
-      - name: Install dependencies
-        run: |
-          npm ci --ignore-scripts --prefix market
-          npm ci --ignore-scripts --prefix octipus
+      - name: Install the site's dependencies
+        run: npm ci --ignore-scripts --prefix market
 
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-          components: clippy
+      # The CLI rebuilds runtime "wasm" packages in the OS sandbox (bwrap), as
+      # Octipus's own sandbox job: Ubuntu 24.04 restricts unprivileged user
+      # namespaces through AppArmor, which a throwaway CI VM may lift.
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --version
 
       - name: Lint the store tool
         run: cargo clippy --locked --all-targets --manifest-path market/tools/store/Cargo.toml -- -D warnings
