@@ -163,6 +163,9 @@ fn command(exe: &str, args: &[&str], cwd: Option<&Path>, capture: bool) -> Resul
     c.args(args).current_dir(cwd.unwrap_or(&root));
     if capture {
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    } else {
+        // Command::output otherwise closes stdin and silently captures both streams.
+        c.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
     }
     let out = c.output().map_err(|e| anyhow!("spawn {exe} {}", e.kind().to_string().to_uppercase().replace(' ', "")))?;
     if !out.status.success() {
@@ -175,6 +178,23 @@ fn command(exe: &str, args: &[&str], cwd: Option<&Path>, capture: bool) -> Resul
         bail!("{exe} exited {code}{}", if capture { format!(": {tail}") } else { String::new() });
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[test]
+fn guided_commands_forward_diagnostics() {
+    // Capture the test process from outside the wrapper, as a terminal would.
+    const CHILD: &str = "STORE_DIAGNOSTIC_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        assert!(command("sh", &["-c", "echo prepare-failed >&2; exit 1"], None, false).is_err());
+        return;
+    }
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["guided_commands_forward_diagnostics", "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("prepare-failed"));
 }
 
 fn git(args: &[&str]) -> Result<String> {
