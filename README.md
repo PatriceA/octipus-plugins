@@ -116,7 +116,7 @@ The commands used: `validate`, `hash`, `pack`, `permissions`, `verify`,
 and `build --check` and `test --prebuilt` for runtime `wasm` (all offline).
 
 `OCTIPUS_REF` pins the Octipus commit on `main` whose CLI every script
-runs (4fb6f7ed, the merge of dashboards). `store sign`
+runs (54c78c0d, the merge of #681). `store sign`
 and `store keys` refuse a CLI checkout that is not exactly that commit,
 clean, and an ancestor of Octipus `origin/main`.
 
