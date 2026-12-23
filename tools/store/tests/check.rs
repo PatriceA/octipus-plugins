@@ -175,6 +175,17 @@ fn h5_every_path_outside_plugins_is_listed() {
     assert_eq!(r["needsMaintainer"], true);
 }
 
+#[test]
+fn a_template_can_be_removed_a_plugin_cannot() {
+    let m = m();
+    let r = check(&m, |root| fs::remove_dir_all(root.join("plugins/_template-rust")).unwrap());
+    assert_eq!(r["ok"], true, "{}", problems(&r));
+    assert_eq!(r["needsMaintainer"], true);
+    let r = check(&m, |root| fs::remove_dir_all(root.join("plugins/reader")).unwrap());
+    assert_eq!(r["ok"], false);
+    assert_match!(problems(&r), "plugins/reader was removed");
+}
+
 // M3: the diff reads what each contribution and page is bound to (the CLI's
 // permissions): a change that asks for nothing new is not a widening, and a
 // change of the page files is.

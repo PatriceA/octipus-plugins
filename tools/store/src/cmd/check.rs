@@ -589,6 +589,8 @@ pub fn check_commits(repo: &Path, base: &str, head: &str, only: &[String], all: 
         let mut work = SafeDir::temp("octipus-check-")?;
         match export_tree(repo, &head_sha, &mut work, &format!("{PLUGINS_DIR}/{d}"), "p") {
             Err(e) => results.push(json!({ "dir": format!("{PLUGINS_DIR}/{d}"), "name": null, "version": null, "publishedVersion": null, "template": is_skipped(d), "ok": false, "widened": false, "firstVersion": false, "errors": [cap1(&e.to_string())], "warnings": [], "steps": [], "permissions": null, "changes": [] })),
+            // Never published, so nothing of it is in the index.
+            Ok(0) if is_skipped(d) => log(&format!("plugins/{d} was removed")),
             Ok(0) => problems.push(format!("plugins/{d} was removed. Its published versions stay in the index; to withdraw them, list them in revoked.json.")),
             Ok(_) => match work.path("p") {
                 Ok(p) => results.push(check_plugin(&cli, &p, d, &base_published)),
