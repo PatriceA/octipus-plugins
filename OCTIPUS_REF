@@ -2,6 +2,6 @@
 # run (PatriceA/octipus). The first line that is not a comment is the ref, a
 # full 40-hex commit on Octipus main; CI checks it out and builds the CLI
 # from it (cargo build --release -p octipus --locked in rust/). Pinned to the
-# merge of #642 for `sign-keys` and `pack --prebuilt`.
+# merge of #681: plugin builds give the same bytes in any checkout folder.
 # Move it forward deliberately, and re-run the tests when you do.
-6a4706b52c3ffa6e6b74734cad2c30a881695bbd
+54c78c0d30957b5d2114b1d89665a433c7f74a2f
