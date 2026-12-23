@@ -118,7 +118,7 @@ impl Market {
             fs::copy(root.join(f), repo.join(f)).unwrap();
         }
         fs::write(repo.join("published.json"), "{}\n").unwrap();
-        cp_r(&root.join("plugins/_template"), &repo.join("plugins/_template"));
+        cp_r(&root.join("plugins/_template-rust"), &repo.join("plugins/_template-rust"));
         cp_r(&root.join("tests/fixtures/plugins/reader"), &repo.join("plugins/reader"));
         let gh_dir = tmp.join("gh");
         let mut m = Market {

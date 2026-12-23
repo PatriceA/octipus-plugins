@@ -8,14 +8,16 @@ the version from the marketplace, merged or not. You need no key.
 
 ## 1. Start from the template
 
-Copy [`plugins/_template/`](plugins/_template/) to `plugins/<name>/`, where
-`<name>` is your plugin's name (lower case, `a-z0-9-`, 2-50 characters). The
-directory and the manifest's `name` must match. Directories starting with
-`_` are never published. For a plugin written in Rust (runtime `wasm`, a
-WebAssembly component), start from
-[`plugins/_template-rust/`](plugins/_template-rust/) instead: commit its
-source, `Cargo.lock` and the built component together; the store rebuilds
-the component in a sandbox and refuses it unless the bytes are identical.
+Copy [`plugins/_template-rust/`](plugins/_template-rust/) to
+`plugins/<name>/`, where `<name>` is your plugin's name (lower case,
+`a-z0-9-`, 2-50 characters). The directory and the manifest's `name` must
+match. Directories starting with `_` are never published. The template is a
+Rust plugin (runtime `wasm`, a WebAssembly component): commit its source,
+`Cargo.lock` and the built component together; the store rebuilds the
+component in a sandbox and refuses it unless the bytes are identical.
+
+The Octipus image has no Node.js, so a plugin whose server starts `node`
+does not run there. JavaScript in `ui/` runs in the browser and is fine.
 
 A submission is one directory with:
 

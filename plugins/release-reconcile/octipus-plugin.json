@@ -1,17 +1,12 @@
 {
   "name": "release-reconcile",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "apiVersion": "1.2.0",
   "title": "Release reconciliation",
   "description": "Read-only first-step release audit: compares tracker tickets and their target versions with the exact commits, merge requests and branches of your repositories, and flags version-without-code, code-without-version, source-only and partial deliveries, ancestry versus tree drift, reverts, unticketed and ambiguous commits. Evidence is collected by Octipus (repos:collect); unknown stays unknown.",
   "publisher": "Octipus",
-  "server": {
-    "command": "node",
-    "args": [
-      "server.mjs"
-    ],
-    "requestTimeoutMs": 30000
-  },
+  "runtime": "wasm",
+  "entry": "release-reconcile.wasm",
   "tools": {
     "profile_list": {
       "effect": "read",

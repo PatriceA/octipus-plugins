@@ -1,0 +1,40 @@
+[
+  {
+    "name": "analyze_text",
+    "description": "Count words, Unicode characters and lines, and estimate reading time locally.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 100000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "normalize_whitespace",
+    "description": "Clean trailing spaces and excess blank lines, preserving indentation. Returns text without saving it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "collapseBlankLines": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

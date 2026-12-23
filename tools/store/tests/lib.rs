@@ -76,11 +76,11 @@ fn repo_changed_plugins_from_changed_paths() {
         "README.md",
         "plugins/a/server.mjs",
         "plugins/a/ui/x.js",
-        "plugins/_template/README.md",
+        "plugins/_template-rust/README.md",
         "plugins/b/marketplace.json",
         "plugins",
     ]);
-    assert_eq!(d, ["_template", "a", "b"]);
+    assert_eq!(d, ["_template-rust", "a", "b"]);
 }
 
 #[test]

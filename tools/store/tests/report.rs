@@ -47,7 +47,7 @@ fn h5_paths_outside_plugins_come_from_the_api() {
         "package.json",
         "package-lock.json",
         "tests/x.test.mjs",
-        "plugins/_template/server.mjs",
+        "plugins/_template-rust/server.mjs",
         "plugins/_headers",
         "tools/store/src/main.rs",
     ] {

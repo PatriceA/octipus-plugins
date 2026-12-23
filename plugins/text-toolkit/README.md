@@ -40,5 +40,7 @@ in a chat. Uninstall it under Administration → Plugins when no longer needed.
 
 ## Development
 
-Run `npm test` in this directory. The server speaks MCP over standard input
-and output and uses only Node's built-in modules.
+A Rust plugin (runtime `wasm`). With an Octipus checkout next to this
+repository (`../octipus`, at `OCTIPUS_REF`), run `cargo test` here, then
+`octipus plugin build .` and commit the source, `Cargo.lock` and
+`text-toolkit.wasm` together.

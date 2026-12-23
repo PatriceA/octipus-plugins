@@ -1,8 +1,13 @@
+# Changelog
+
+## 0.4.0
+
+- Runs without Node.js: the server is now a WebAssembly component written in Rust. Same tools, access and page.
+- Snapshot times must be ISO 8601, as the collector sends them.
+
 ## 0.3.0
 
 Guided setup using existing resources, readiness checks and configuration recovery. Resource and profile pickers avoid hand-entered identifiers.
-
-# Changelog
 
 ## 0.2.3
 

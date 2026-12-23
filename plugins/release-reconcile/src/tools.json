@@ -1,0 +1,186 @@
+[
+  {
+    "name": "profile_list",
+    "description": "List your saved release-audit profiles (this workspace).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "profile_get",
+    "description": "Read one saved profile.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Profile id"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "profile_save",
+    "description": "Save (create or replace) a reusable profile: environment, workspace root, repositories with source/release/testing branches and baseline, products, tracker and forge connections, ticket and status policies.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "object",
+          "description": "The profile (see the page for the format)"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "profile_delete",
+    "description": "Delete a saved profile.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Profile id"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "setup_check",
+    "description": "Check collector configuration without changing services.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "profile_resources",
+    "description": "Choose repositories and refs within approved folders.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "environmentId": {
+          "type": "string",
+          "description": "Environment"
+        },
+        "root": {
+          "type": "string",
+          "description": "Approved folder"
+        },
+        "repository": {
+          "type": "string",
+          "description": "Repository path"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "collector_options",
+    "description": "Your execution environments, approved folders and connections the evidence collector may use.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_start",
+    "description": "Start a read-only release audit for a saved profile and target versions per product: the host fetches audit refs and reads Git history and tracker data in the background. Returns a run id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "description": "Saved profile id"
+        },
+        "versions": {
+          "type": "object",
+          "description": "Target version per product, e.g. { \"billing\": \"2.4.0\" }",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "includeTesting": {
+          "type": "boolean",
+          "description": "Compare the testing branches too (default true)"
+        },
+        "fetch": {
+          "type": "boolean",
+          "description": "Fetch audit refs through the configured connections first (default true)"
+        },
+        "maxCommits": {
+          "type": "integer",
+          "description": "Commits per range before the range counts as truncated (default 2000)"
+        }
+      },
+      "required": [
+        "profileId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_status",
+    "description": "Read an audit run; once done, the reconciliation report (findings, tickets with their exact branch/MR/commit evidence, branch checks, completeness).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "description": "The run id audit_start returned"
+        }
+      },
+      "required": [
+        "runId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_list",
+    "description": "List your recent audit runs (this workspace).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_cancel",
+    "description": "Cancel a running audit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "description": "The run id"
+        }
+      },
+      "required": [
+        "runId"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

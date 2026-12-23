@@ -15,7 +15,6 @@ in the Octipus repository; the package format, signatures and registries in
 
 ```
 plugins/<name>/            one plugin each: manifest, server, ui/, tests, README.md, CHANGELOG.md, marketplace.json
-plugins/_template/         the starting point (anything starting with _ is never published)
 schema/                    marketplace.schema.json, the listing schema
 keys/                      root/*.pub, signing/*.pub and endorsements.json (public halves only; keys/README.md)
 revoked.json               revoked package versions and keys (append-only), published in the index
@@ -26,7 +25,7 @@ tools/store/               the store tool (Rust, one binary `store`): check and 
                            keys (keys.json), stats, release; src/safe_fs.rs (no links), src/git.rs (trees from
                            git objects), src/octi.rs (the CLI), src/wasm.rs (runtime "wasm" rebuilds),
                            site-data (what the site draws besides the index)
-plugins/_template-rust/    the starting point of a Rust plugin (runtime "wasm")
+plugins/_template-rust/    the starting point (runtime "wasm"; anything starting with _ is never published)
 site/                      the Astro site, in the octipus.cc design (site/src/design/)
 .github/                   CODEOWNERS; workflows pr.yml, pr-report.yml, build.yml, site.yml, test.yml
 ```
