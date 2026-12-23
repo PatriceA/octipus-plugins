@@ -13,7 +13,7 @@ fn companion() -> Value {
     json!({"id":"host-collector","title":"Host telemetry collector","description":"Optional read-only service providing CPU, RAM and AMD GPU metrics. Engine metrics work without it.","optional":true,"runsOn":"The Linux machine hosting the engine; use the physical host for physical RAM readings","platforms":["linux"],"requirements":["Python 3.9 or newer","systemd 247 or newer","Readable Linux procfs and AMD DRM sysfs for GPU readings"],"dataAccess":["CPU and RAM counters from /proc","AMD GPU counters from /sys","Optional process RSS and cgroup memory counters"],"privileges":"Administrator installs the service and provisions its credential. Runtime uses an unprivileged dynamic user with read-only system access.","installation":"manual","bundle":"collector/llama-monitor-collector.tar.gz","guide":"collector/README.md"})
 }
 
-/// The CLI's shape (octi plugin permissions --json) at the pinned OCTIPUS_REF.
+/// The CLI's shape (octipus plugin permissions --json) at the pinned OCTIPUS_REF.
 fn base() -> Value {
     json!({
         "name": "x", "version": "1.0.0", "apiVersion": "1.0.0", "runtime": "package",
@@ -293,6 +293,12 @@ fn trusted_input_runtime_and_max_protection() {
     assert!(diff(&base(), &with_p(json!({ "trustedInput": true }))).widened);
     assert!(!diff(&with_p(json!({ "trustedInput": true })), &base()).widened);
     assert!(diff(&base(), &with_p(json!({ "runtime": "in-process" }))).widened);
+    // package ↔ wasm: both sandboxed, neither widens.
+    assert!(!diff(&base(), &with_p(json!({ "runtime": "wasm" }))).widened);
+    assert!(!diff(&with_p(json!({ "runtime": "wasm" })), &base()).widened);
+    assert!(diff(&with_p(json!({ "runtime": "wasm" })), &with_p(json!({ "runtime": "in-process" }))).widened);
+    assert!(permissions_problems(&with_p(json!({ "runtime": "wasm" }))).is_empty());
+    assert_eq!(permissions_problems(&with_p(json!({ "runtime": "native" }))), ["permissions.runtime"]);
     assert!(diff(&base(), &with_p(json!({ "maxProtection": 3 }))).widened);
     assert!(!diff(&with_p(json!({ "maxProtection": 3 })), &base()).widened);
     assert!(!diff(&base(), &with_p(json!({ "apiVersion": "1.1.0" }))).widened);

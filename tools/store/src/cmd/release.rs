@@ -357,42 +357,13 @@ fn validator_checkout(state_dir: &Path) -> Result<PathBuf> {
     if head != r#ref || !dirty.is_empty() {
         bail!("The cached validator changed. Remove that managed validator directory and retry.");
     }
-    let marker = PathBuf::from(format!("{d}.dependencies-ready"));
-    if !marker.exists() {
-        println!("Preparing the pinned validator automatically (one time per version)…");
-        command("npm", &["ci", "--ignore-scripts", "--no-audit", "--no-fund"], Some(&dest), false)?;
+    let marker = PathBuf::from(format!("{d}.cli-ready"));
+    if !marker.exists() || !crate::octi::cli_path(&dest).is_file() {
+        println!("Building the pinned Octipus CLI (one time per version; cargo build --release -p octipus --locked)…");
+        command("cargo", &["build", "--release", "-p", "octipus", "--locked"], Some(&dest.join("rust")), false)?;
         write_state(&marker, &json!({ "commit": r#ref }))?;
     }
     Ok(dest)
-}
-
-/// The Node CI builds with (.node-version) first on PATH for the Node CLI and its tools.
-fn use_pinned_node(state_dir: &Path) -> Result<()> {
-    let expected = std::fs::read_to_string(repo_root().join(".node-version"))?.trim().to_string();
-    if !regex::Regex::new(r"^24\.[0-9]+\.[0-9]+$").unwrap().is_match(&expected) {
-        bail!("The publishing Node version is invalid.");
-    }
-    if command("node", &["--version"], None, true).ok().as_deref() == Some(&format!("v{expected}")) {
-        return Ok(());
-    }
-    let cwd = state_dir.join("runtime");
-    std::fs::create_dir_all(&cwd)?;
-    println!("Preparing Node {expected} for reproducible publishing…");
-    let exe = command(
-        "npm",
-        &["exec", "--yes", &format!("--package=node@{expected}"), "--", "node", "-p", "process.execPath"],
-        Some(&cwd),
-        true,
-    )?;
-    regular(Path::new(&exe))?;
-    if command(&exe, &["--version"], None, true)? != format!("v{expected}") {
-        bail!("The publishing Node runtime could not be verified.");
-    }
-    let dir = Path::new(&exe).parent().unwrap().to_path_buf();
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let joined = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&path)))?;
-    std::env::set_var("PATH", joined);
-    Ok(())
 }
 
 struct Ops<'a> {
@@ -758,10 +729,6 @@ pub fn main(argv: &[String]) -> i32 {
             .join("octipus-marketplace")
             .join(&hash(repo_root().display().to_string().as_bytes())[..16]);
         let state_dir = a.get("state").map(std::path::absolute).transpose()?.unwrap_or(default_state);
-        // The Node CLI and the site build run on the Node CI builds with.
-        if !a.flag("status") && std::env::var_os("OCTIPUS_CLI").is_none() {
-            use_pinned_node(&state_dir)?;
-        }
         let config_path = a
             .get("config")
             .map(std::path::absolute)

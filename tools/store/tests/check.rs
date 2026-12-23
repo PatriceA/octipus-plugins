@@ -75,7 +75,7 @@ fn a_new_plugin_passes_and_is_reported_as_new() {
     assert_eq!(r["widened"], true);
 }
 
-// M1: a directory with only a legacy plugin.json; `octi plugin validate` imported its index.mjs, which ran.
+// M1: a directory with only a legacy plugin.json; `octipus plugin validate` imported its index.mjs, which ran.
 #[test]
 fn m1_a_legacy_plugin_is_refused_before_validate_runs_any_of_its_code() {
     let m = m();

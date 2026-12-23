@@ -24,8 +24,9 @@ OCTIPUS_REF                the 40-hex Octipus commit whose CLI the store tool an
 tools/store/               the store tool (Rust, one binary `store`): check and test-plugins (PR gate), report
                            (PR comment), build (CI build), publish (build, finish), sign (the key session),
                            keys (keys.json), stats, release; src/safe_fs.rs (no links), src/git.rs (trees from
-                           git objects), src/octi.rs (the CLI)
-scripts/lib/               the JavaScript the site shares: asks-for, index-v2, permissions, semver, stats
+                           git objects), src/octi.rs (the CLI), src/wasm.rs (runtime "wasm" rebuilds),
+                           site-data (what the site draws besides the index)
+plugins/_template-rust/    the starting point of a Rust plugin (runtime "wasm")
 site/                      the Astro site, in the octipus.cc design (site/src/design/)
 .github/                   CODEOWNERS; workflows pr.yml, pr-report.yml, build.yml, site.yml, test.yml
 ```
@@ -48,7 +49,7 @@ Below, `store` is `tools/store/target/release/store`.
 
 First use asks for existing encrypted signing-key and root-public-key file paths, and the
 publishing destination. These choices are saved outside the repository; passphrases are never
-saved. The assistant prepares the exact Node runtime and pinned validator, checks prerequisites,
+saved. The assistant builds the pinned Octipus CLI (once per `OCTIPUS_REF`), checks prerequisites,
 compares CI, prepares every package, asks once to review/sign the batch, assembles the site,
 asks before publication, and verifies the live artifacts and publication record.
 Keys remain on the publisher's machine. Never send a key or passphrase to an agent or chat.
@@ -76,31 +77,43 @@ warning, a line in the checklist.
 ## The Octipus CLI is the single source of truth
 
 Nothing here hashes, packs, signs or computes permissions itself. Every such
-step calls `octi plugin <cmd>` from an Octipus checkout, through
+step calls the Rust Octipus CLI, `octipus plugin <cmd>`, through
 [`tools/store/src/octi.rs`](tools/store/src/octi.rs) (the key session's
-stricter form included), one way only:
+stricter form included), one of two ways:
 
 ```sh
-"$OCTIPUS/node_modules/.bin/tsx" --tsconfig "$OCTIPUS/tsconfig.json" "$OCTIPUS/scripts/plugin.ts" <cmd> …
+"$OCTIPUS/rust/target/release/octipus" plugin <cmd> …   # built in the checkout at OCTIPUS_REF
+"$OCTIPUS_CLI" plugin <cmd> …                            # a binary you vouch for
 ```
 
-- `$OCTIPUS` defaults to `../octipus`. Its HEAD must be exactly the 40-hex
-  commit in [`OCTIPUS_REF`](OCTIPUS_REF) and `git status` must be empty;
-  otherwise every command stops. Run `npm ci --ignore-scripts` in it.
-- `$OCTIPUS_CLI` may name an `octipus` binary instead (run as
-  `$OCTIPUS_CLI plugin <cmd> …`). A binary cannot be checked against
-  `OCTIPUS_REF`; the key session says so when it uses one.
-- There is no override: `$OCTI_CLI` is refused, and `npx` is never used (it
-  would fetch a missing `tsx` from the registry without asking).
+- `$OCTIPUS` defaults to `../octipus`, a checkout of PatriceA/octipus. Its
+  HEAD must be exactly the 40-hex commit in [`OCTIPUS_REF`](OCTIPUS_REF)
+  and `git status` must be empty; otherwise every command stops. Build the
+  CLI in it with its own toolchain (`rust/rust-toolchain.toml`):
+  `cargo build --release -p octipus --locked` in `$OCTIPUS/rust`.
+- `$OCTIPUS_CLI` may name an `octipus` binary instead. A binary cannot be
+  checked against `OCTIPUS_REF`; the key session says so when it uses one.
+- There is no other override: `$OCTI_CLI` (the Node CLI's) is refused.
 - `OCTIPUS_REF` is a commit id, never a branch, tag or `refs/pull/…`. Moving
   it is a reviewed change (CODEOWNERS).
-- `node_modules` of the Octipus checkout is not covered by the clean check
-  (it is ignored by git): install it with `npm ci --ignore-scripts` from the
-  pinned lockfile, on a machine you trust.
+- `rust/target/` of the Octipus checkout is not covered by the clean check
+  (it is ignored by git): build the CLI there yourself, from the pinned
+  lockfile, on a machine you trust.
+
+A runtime `wasm` package (a WebAssembly component built from Rust, see
+[`plugins/_template-rust`](plugins/_template-rust)) ships its source,
+`Cargo.lock` and the component. The check job only requires the three
+(data only); the test job and every pack (CI's build, `publish build`)
+first run `octipus plugin build --check`, which rebuilds the component from
+the source in the OS sandbox, offline, against the SDK pinned with the CLI,
+and refuse unless it is byte-identical to the shipped one; then the package
+is packed as shipped (`pack --prebuilt`), never rebuilt outside the
+sandbox. Byte-identical builds need the Rust release of `OCTIPUS_REF`'s
+`rust/rust-toolchain.toml`, with the `wasm32-wasip2` target.
 
 The commands used: `validate`, `hash`, `pack`, `permissions`, `verify`,
-`verify-index`, `sign`, `sign-index`, `keygen`, and `sign-keys` for
-keys.json (all offline, with `--json`).
+`verify-index`, `sign`, `sign-index`, `keygen`, `sign-keys` for keys.json,
+and `build --check` and `test --prebuilt` for runtime `wasm` (all offline).
 
 `OCTIPUS_REF` pins the Octipus commit on `main` whose CLI every script
 runs (4fb6f7ed, the merge of dashboards). `store sign`
@@ -125,11 +138,13 @@ clean, and an ancestor of Octipus `origin/main`.
   3. for each changed plugin directory, exported from git (regular files
      only): `octipus-plugin.json` present (a legacy `plugin.json` is refused
      before `validate`, which would import its code), name and version rules
-     (no reserved name, no build metadata), `octi plugin validate`, the
+     (no reserved name, no build metadata), `octipus plugin validate`, the
      listing schema and text rules, README and CHANGELOG present and within
      64 KB and 32 KB, no committed signature, no `dependencies`, no
-     `in-process` runtime, the install limits, a version greater than the
-     published one, and the permissions diff.
+     `in-process` runtime, a `wasm` package's `Cargo.toml`, `Cargo.lock`
+     and component present (nothing of it is built here), the install
+     limits, a version greater than the published one, and the permissions
+     diff (`package` ↔ `wasm` does not widen: both run sandboxed).
   It uploads only `check-result.json`.
 - **`test`** (Plugin tests (sandboxed)) runs the base's `store test-plugins`:
   each changed plugin's `npm test --ignore-scripts` and a smoke run of its
@@ -149,7 +164,7 @@ longer than any backtick run in it. It adds labels and never removes them:
 
 - `needs-security-review`: a plugin asks for something new or wider, by
   Octipus's own rules (`diffPermissions` in `src/shared/plugin-permissions.ts`,
-  mirrored in [`scripts/lib/permissions.mjs`](scripts/lib/permissions.mjs)):
+  mirrored in [`tools/store/src/permissions.rs`](tools/store/src/permissions.rs)):
   a host scope, a network host, a tool or a secret; a wider tool effect, or
   one moved to `read` (no per-call approval any more: it can run
   unattended); a new or retargeted command; a schedule's tool or cron; an added event handler; a
@@ -164,7 +179,7 @@ longer than any backtick run in it. It adds labels and never removes them:
   A wildcard network host with fewer than three labels after the `*`
   (`*.github.io`, `*.co.uk`) is a warning;
 - `needs-maintainer-review`: the pull request touches anything outside
-  `plugins/<name>/` (`published.json`, `revoked.json`, `keys/`, `scripts/`, `tools/`,
+  `plugins/<name>/` (`published.json`, `revoked.json`, `keys/`, `tools/`,
   `site/`, the workflows, `OCTIPUS_REF`, `package*.json`, `tests/`, the
   template), or the check result is missing, invalid or contradicts its job.
 
@@ -188,10 +203,14 @@ the commit's tree from git and packs every version `published.json` does not
 have, recording `build-record.json` (`{ schema, commit, packages: [{ name,
 version, sha256, contentHash }] }`) as the artifact `build-record`. CI holds
 no key and never signs. `site.yml` builds the site on pull requests that
-touch it, and `test.yml` runs clippy, `cargo test` and `npm test`. Every
-`npm ci` runs with
-`--ignore-scripts`; every action is pinned to a commit (checked against its
-tag).
+touch it, and `test.yml` runs clippy, `cargo test` and `npm test`. The
+workflows that need the CLI check out PatriceA/octipus at `OCTIPUS_REF`,
+install the Rust release of its `rust/rust-toolchain.toml` with
+`wasm32-wasip2`, and build `octipus` there (cached per `OCTIPUS_REF`); the
+pull request gate builds the store tool and reads `OCTIPUS_REF` from the
+base, never from the pull request. Node is used for the site only; every
+`npm ci` runs with `--ignore-scripts`; every action is pinned to a commit
+(checked against its tag).
 
 ### Branch protection (turn it on)
 
@@ -230,7 +249,7 @@ and the index. See [keys/README.md](keys/README.md) for the layout and the
 Once:
 
 1. Make the root key, a backup root and a signing key, each with its own
-   passphrase, **outside this repository** (`octi plugin keygen <prefix>
+   passphrase, **outside this repository** (`octipus plugin keygen <prefix>
    --passphrase-file -`). Keep both roots offline.
 2. Put the public halves in `keys/root/` and `keys/signing/`, name the
    signing key in `keys/endorsements.json`, and merge that (code owners).
@@ -249,8 +268,8 @@ Once:
 
 1. Merge the reviewed pull requests and wait for **Build** on the merge
    commit.
-2. **Build** (no key; Node from `.node-version`, `gh` logged in, Octipus at
-   `OCTIPUS_REF` in `../octipus`):
+2. **Build** (no key; `gh` logged in, the CLI built in `../octipus` at
+   `OCTIPUS_REF`, Node for the site):
 
    ```sh
    git switch main && git pull --ff-only
@@ -483,7 +502,7 @@ exact bytes. It is backward compatible: a v1 host reads `name`, `version`,
 }
 ```
 
-- `permissions` is exactly what `octi plugin permissions --json` prints for
+- `permissions` is exactly what `octipus plugin permissions --json` prints for
   the package, key for key and in its order: the secrets' and settings'
   names, the per-user store's quota (`store`, right after `settings`:
   `{ "quotaBytes": n }` with n from 1024 to 20971520, `{}` in the manifest
@@ -496,7 +515,7 @@ exact bytes. It is backward compatible: a v1 host reads `name`, `version`,
   without pages); lists sorted, `roles` left out when there are none. A host
   recomputes it from the downloaded package and refuses an install when the
   two differ in anything; it refuses the old shape (`pages` a count,
-  `prompt` a boolean) outright. `scripts/lib/permissions.mjs` checks the
+  `prompt` a boolean) outright. `tools/store/src/permissions.rs` checks the
   exact form wherever an index entry or a `published.json` record is made
   or read.
 - `expires` is required: `generatedAt` + 30 days (`publish build
@@ -528,15 +547,18 @@ npm run build:site     # the empty marketplace, into dist/
 npm run dev:site
 ```
 
-The integration tests need an Octipus checkout (`$OCTIPUS` or `../octipus`)
-with `node_modules`, and Node from `.node-version` (publish refuses another
-major version). They never use it directly: `tools/store/tests/common/market.rs` clones
-it at `OCTIPUS_REF` into a clean temporary checkout (while `OCTIPUS_REF` is
-not on Octipus `main`, that clone's `origin/main` is set to it, so the
-end-to-end test can sign). bwrap is needed for the
+The integration tests need the pinned CLI: `$OCTIPUS_CLI`, or the binary
+built in `$OCTIPUS` (default `../octipus`) at `OCTIPUS_REF`, clean
+(`tools/store/tests/common/market.rs` checks it as the store does). Put
+`TMPDIR` on the same disk as the checkout (the site build renames across
+it). bwrap is needed for the
 sandboxed-test test. The end-to-end test makes a temporary marketplace with
 throwaway encrypted root and signing keys, publishes the reader fixture
-twice, rotates the signing key, and replays the review's attacks.
+twice, rotates the signing key, and replays the review's attacks;
+`wasm_e2e.rs` takes the wasm-reader fixture from submission to the signed
+index (it needs `wasm32-wasip2` and the Rust release of `OCTIPUS_REF`). The
+site's tests build the store tool with cargo (`STORE_BIN` names a built one
+instead).
 
 The site's design (`site/src/design/`) is a stand-in for the octipus.cc
 design source: see [its README](site/src/design/README.md).

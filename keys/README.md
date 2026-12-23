@@ -23,25 +23,26 @@ Served at `https://plugins.octipus.cc/keys.json` with `keys.json.sig`:
 (`{ "alg": "ed25519", "keyId", "signature" }`) over
 `octipus-marketplace-keys/v1\n` + `sha256:<hex of the exact bytes>`, made by
 a root key. `version` only goes up; `revokedKeys` only grows (a host keeps a
-revocation even if a later file drops it, and `scripts/keys.mjs` refuses to
+revocation even if a later file drops it, and `store keys` refuses to
 drop one).
 
-Build and sign it in the root key session, with `node` (it refuses `npm`),
+Build and sign it in the root key session, with the store tool run directly
+(`tools/store/target/release/store`; it refuses to run under `npm`),
 from a clean `main` equal to `origin/main`. The root public keys always come
 from `--root-pub`: your own copy, outside the repository, never `keys/root/`.
 
 ```sh
-node scripts/keys.mjs build  --root-pub ~/offline/root.pub        # keys.json from this directory, after the live one (no key)
-node scripts/keys.mjs sign   --root-pub ~/offline/root.pub --key ~/offline/root.key   # → release-keys/keys.json(.sig)
-node scripts/keys.mjs verify --root-pub ~/offline/root.pub release-keys/keys.json
+store keys build  --root-pub ~/offline/root.pub        # keys.json from this directory, after the live one (no key)
+store keys sign   --root-pub ~/offline/root.pub --key ~/offline/root.key   # → release-keys/keys.json(.sig)
+store keys verify --root-pub ~/offline/root.pub release-keys/keys.json
 ```
 
-`sign` checks the pinned Octipus CLI as `sign.mjs` does and that the root
+`sign` checks the pinned Octipus CLI as `store sign` does and that the root
 key is encrypted, verifies the published keys.json with your root keys,
 shows the signing keys added and removed, `notAfter` changes and the
 revocations added against it, has you **type each added key id** (check it
 against your own record of the key, not against this repository) and
-confirm, and signs only through the pinned CLI (`octi plugin sign-keys`).
+confirm, and signs only through the pinned CLI (`octipus plugin sign-keys`).
 The passphrase is asked on the terminal, or read from `--passphrase-file
 <path>` (not `-`: the confirmations need the terminal). `--first` makes
 version 1 when there is no live keys.json yet; `--previous <file|url>`
@@ -60,9 +61,9 @@ itself is republished at least weekly (hosts warn after 7 days; see the
 
 ## What changing this directory changes
 
-Nothing that publish trusts, by itself. `npm run publish -- build` and
-`scripts/sign.mjs` take the endorsed signing keys from the live,
-root-signed `keys.json`, and `sign.mjs` takes the root key from the key
+Nothing that publish trusts, by itself. `store publish build` and
+`store sign` take the endorsed signing keys from the live,
+root-signed `keys.json`, and `store sign` takes the root key from the key
 holder's own copy (`--root-pub`, outside the repository). A pull request
 that edits `keys/` gets `needs-maintainer-review` and needs the code owner's
 review; it takes effect only when the root key holder signs a new

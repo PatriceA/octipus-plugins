@@ -24,16 +24,20 @@ plugin. The code owner reviews it line by line, and:
 - [ ] `revoked.json`: entries only appended; a reason for each.
 - [ ] `keys/`: a key added or removed only as the key holder planned it
       (it takes effect only through a root-signed `keys.json`).
-- [ ] `scripts/`, `site/`, `.github/`, `package*.json`, `tests/`: no new
+- [ ] `tools/`, `site/`, `.github/`, `package*.json`, `tests/`: no new
       network call, no new place that reads or writes a file without
-      `scripts/lib/safe-fs.mjs`, no lifecycle script, no new action that is
-      not pinned to a commit, no write token in a job that runs pull request
-      code. `scripts/sign.mjs`: still Node built-ins only, still starting only
-      git, gh and the pinned CLI; `scripts/keys.mjs`: still Node built-ins
-      and sign.mjs only, starting only git and the pinned CLI.
+      `tools/store/src/safe_fs.rs`, no lifecycle script, no new action that
+      is not pinned to a commit, no write token in a job that runs pull
+      request code, no new crate in `tools/store/Cargo.toml` without a
+      reason. `store sign` and `store keys`: still starting only git, gh and
+      the pinned CLI.
 - [ ] `OCTIPUS_REF`: a 40-hex commit on PatriceA/octipus `main` (publish
       refuses one that is not), and the Octipus diff since the old one read
-      for the plugin CLI.
+      for the plugin CLI (`rust/bin/octipus/src/plugin_cli.rs`,
+      `rust/crates/octipus-plugins`).
+- [ ] A runtime `wasm` plugin: review its Rust source, `Cargo.toml` and
+      `Cargo.lock` (every new dependency); the test job proved the committed
+      component is what that source builds to.
 - [ ] A pull request that edits a workflow: what it ran on itself proves
       nothing; read the workflow.
 
@@ -122,10 +126,10 @@ plugin. The code owner reviews it line by line, and:
 - [ ] `publish build` passed: the commit is CI's (a push run on `main`), the
       records match the live signed index. A CI-compare bypass is in the plan:
       only if you checked the record yourself.
-- [ ] Read the diff stat `build` and `sign.mjs` print of everything outside
-      the plugin directories since the last publish; when `scripts/sign.mjs`
-      changed, read its diff before running it.
-- [ ] For each package `sign.mjs` shows: the name, version, content hash and
+- [ ] Read the diff stat `publish build` and `store sign` print of everything
+      outside the plugin directories since the last publish; when
+      `tools/store` changed, read its diff before running it.
+- [ ] For each package `store sign` shows: the name, version, content hash and
       permissions are what was reviewed.
 - [ ] The new revocations it shows are the ones you meant.
 - [ ] Remember what the signature means: this exact content passed CI and

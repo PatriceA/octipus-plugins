@@ -1,0 +1,25 @@
+[package]
+name = "my-plugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "my-plugin"
+path = "src/main.rs"
+
+[dependencies]
+octipus-plugin-sdk = { path = "../../../octipus/rust/crates/octipus-plugin-sdk" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Reproducible, small components: one codegen unit, no debug info.
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+debug = false
+
+# A plugin is its own workspace.
+[workspace]

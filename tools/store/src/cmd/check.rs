@@ -16,7 +16,7 @@
 //! added to published.json must be one the live signed index already has);
 //! every changed path outside plugins/<name>/ is listed. For each changed
 //! plugin directory, exported from git into a temporary directory: the
-//! manifest before anything else runs; name and version rules; `octi plugin
+//! manifest before anything else runs; name and version rules; `octipus plugin
 //! validate`, the listing schema and text rules, README.md and CHANGELOG.md;
 //! the host's install limits; no `runtime: in-process`; no dependencies; a
 //! version greater than the base's published one, and the permissions diff.
@@ -117,7 +117,7 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
     // 0. A plugin package, before any tool looks at it.
     let legacy = read_capped(dir, "plugin.json", 1);
     if !matches!(legacy, Ok(None)) {
-        errors.push("plugin.json is a legacy plugin, which the marketplace does not take: convert it (octi plugin convert) to a plugin package with octipus-plugin.json".into());
+        errors.push("plugin.json is a legacy plugin, which the marketplace does not take: convert it to a plugin package with octipus-plugin.json".into());
     }
     let m = read_capped(dir, MANIFEST, MANIFEST_BYTES);
     match &m {
@@ -175,11 +175,11 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
         Ok(v) => {
             errors.extend(arr(v.get("problems")).iter().map(|p| format!("validate: {}", message(p))));
             warnings.extend(arr(v.get("warnings")).iter().map(|w| format!("validate: {}", message(w))));
-            step("octi plugin validate", if truthy(v.get("ok")) { "passed" } else { "failed" });
+            step("octipus plugin validate", if truthy(v.get("ok")) { "passed" } else { "failed" });
         }
         Err(e) => {
-            errors.push(format!("octi plugin validate: {e}"));
-            step("octi plugin validate", "error");
+            errors.push(format!("octipus plugin validate: {e}"));
+            step("octipus plugin validate", "error");
         }
     }
 
@@ -266,20 +266,26 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
         Ok(perm) => {
             let problems = permissions_problems(&perm);
             if !problems.is_empty() {
-                errors.extend(problems.iter().map(|p| format!("octi plugin permissions: {p}")));
-                step("octi plugin permissions", "not the index shape");
+                errors.extend(problems.iter().map(|p| format!("octipus plugin permissions: {p}")));
+                step("octipus plugin permissions", "not the index shape");
             } else {
                 if perm.get("runtime").and_then(Value::as_str) == Some("in-process") {
                     errors.push("runtime \"in-process\" is refused: the marketplace carries sandboxed packages only".into());
                 }
+                // A template carries no built component (it is never published).
+                if perm.get("runtime").and_then(Value::as_str) == Some("wasm") && !template {
+                    let layout = manifest.as_ref().map_or_else(Vec::new, |mf| crate::wasm::layout_problems(dir, mf));
+                    step("wasm source", if layout.is_empty() { "Cargo.toml, Cargo.lock and the component present" } else { "incomplete" });
+                    errors.extend(layout);
+                }
                 warnings.extend(network_warnings(&perm));
                 permissions = perm;
-                step("octi plugin permissions", "read");
+                step("octipus plugin permissions", "read");
             }
         }
         Err(e) => {
-            errors.push(format!("octi plugin permissions: {e}"));
-            step("octi plugin permissions", "error");
+            errors.push(format!("octipus plugin permissions: {e}"));
+            step("octipus plugin permissions", "error");
         }
     }
 
@@ -287,7 +293,7 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
     let content_hash = match cli.get().and_then(|c| c.hash(dir)) {
         Ok(h) => h.get("contentHash").filter(|c| !c.is_null()).cloned(),
         Err(e) => {
-            errors.push(format!("octi plugin hash: {e}"));
+            errors.push(format!("octipus plugin hash: {e}"));
             None
         }
     };
@@ -339,9 +345,16 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
             if bytes > UNPACKED_BYTES {
                 errors.push(format!("{}; an install takes at most {}", mb(bytes), mb(UNPACKED_BYTES)));
             }
-            match mkdtemp("octipus-check-pack-") {
-                Err(e) => errors.push(e.to_string()),
-                Ok(tmp) => {
+            // A wasm package is packed only after its sandboxed rebuild (the
+            // test job, CI's build): this job runs nothing of the submission.
+            let wasm = permissions.get("runtime").and_then(Value::as_str) == Some("wasm");
+            if wasm {
+                step("size", &format!("{files} files, {} (packed after the rebuild)", mb(bytes)));
+            }
+            match (!wasm).then(|| mkdtemp("octipus-check-pack-")) {
+                None => {}
+                Some(Err(e)) => errors.push(e.to_string()),
+                Some(Ok(tmp)) => {
                     let out = tmp.join("p.tar.gz");
                     match cli.get().and_then(|c| c.pack(dir, &out)).and_then(|p| Ok((p, std::fs::metadata(&out)?.len()))) {
                         Ok((packed, size)) => {
@@ -354,7 +367,7 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
                             step("size", &format!("{files} files, {}, tarball {}", mb(bytes), mb(size)));
                         }
                         Err(e) => {
-                            errors.push(format!("octi plugin pack: {e}"));
+                            errors.push(format!("octipus plugin pack: {e}"));
                             step("size", &format!("{files} files, {}; pack failed", mb(bytes)));
                         }
                     }

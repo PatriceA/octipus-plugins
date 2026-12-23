@@ -1,7 +1,7 @@
 //! Port of tests/store.e2e.test.mjs: the per-user store end to end. A plugin
 //! that declares `store` (the memo fixture, `store: {}`) published through
 //! build, sign and finish, and its index entry carrying `store` exactly as
-//! `octi plugin permissions --json` prints it ({ quotaBytes: 5242880 }, right
+//! `octipus plugin permissions --json` prints it ({ quotaBytes: 5242880 }, right
 //! after `settings`).
 mod common;
 

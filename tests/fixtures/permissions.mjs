@@ -1,6 +1,6 @@
-// Permissions objects in the CLI's exact shape (`octi plugin permissions
+// Permissions objects in the CLI's exact shape (`octipus plugin permissions
 // --json`, Octipus at the pinned OCTIPUS_REF), for the unit tests: an index and published.json
-// carry them as they are (scripts/lib/permissions.mjs).
+// carry them as they are (tools/store/src/permissions.rs).
 //
 // The pinned CLI prints `secrets` and `settings` after `network`, and the
 // per-user store right after `settings`. `withStore` sets the store.

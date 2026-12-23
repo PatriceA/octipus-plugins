@@ -2,15 +2,18 @@ name: Site
 
 # Build plugins.octipus.cc on pull requests that touch it, so a change cannot
 # break it: once as the empty marketplace, once with fixture data (the site
-# test, which also checks that no page loads an external script).
+# test, which also checks that no page loads an external script). The index
+# and "What it asks for" of the fixtures come from the store tool (`store
+# site-data`, built with the runner's cargo).
 
 on:
   pull_request:
     paths:
       - 'site/**'
       - 'schema/**'
-      - 'scripts/lib/asks-for.mjs'
-      - 'scripts/lib/index-v2.mjs'
+      - 'tools/store/**'
+      - 'tests/site.test.mjs'
+      - 'tests/helpers.mjs'
       - 'CONTRIBUTING.md'
       - 'docs/REVIEW-CHECKLIST.md'
       - 'package.json'

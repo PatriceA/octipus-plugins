@@ -1,6 +1,6 @@
 //! Index v2: the v1 fields every host reads (name, version, description, url,
 //! sha256) plus the listing metadata, the CLI's permissions exactly as
-//! `octi plugin permissions --json` prints them, apiVersion, minOctipus, the
+//! `octipus plugin permissions --json` prints them, apiVersion, minOctipus, the
 //! publisher, publishedAt, every published version, and the revocations of
 //! revoked.json.
 //!

@@ -1,7 +1,7 @@
 //! What the key session trusts by itself, with nothing but this binary:
 //! keys.json verified with the root public keys, signature files in their
 //! canonical form, sources read from a file or https without redirects, and
-//! the tarball format `octi plugin pack` writes.
+//! the tarball format `octipus plugin pack` writes.
 
 use crate::records::{is_key_id, ISO_Z, SIGNATURE};
 use crate::util::{json, jstr, parse_iso, pretty_nl, safe_int, sha256_hex, sorted_keys, stable, Result};
@@ -145,7 +145,7 @@ pub fn fingerprint(pem: &str) -> Result<PublicKey> {
     })
 }
 
-/// A signature file in its canonical form only (as `octi plugin sign` writes it).
+/// A signature file in its canonical form only (as `octipus plugin sign` writes it).
 pub fn parse_sig(text: &str) -> Result<Value> {
     let s: Value = serde_json::from_str(text).map_err(|_| anyhow!("a signature file is not JSON"))?;
     let ok = s.as_object().is_some_and(|o| o.keys().cloned().collect::<Vec<_>>().join(",") == "alg,keyId,signature")

@@ -115,7 +115,7 @@ pub fn parse_signature_file(text: Option<&Value>) -> Result<Value> {
         return Err(anyhow!("signatureFile: alg ed25519, keyId ed25519:<64 hex>, signature base64 of 64 bytes"));
     }
     if serialize_signature(&sig["alg"], &sig["keyId"], &sig["signature"]) != text {
-        return Err(anyhow!("signatureFile is not in the canonical form octi plugin sign writes"));
+        return Err(anyhow!("signatureFile is not in the canonical form octipus plugin sign writes"));
     }
     Ok(sig)
 }
@@ -193,7 +193,7 @@ pub fn record_problems(name: &str, version: &str, rec: &Value) -> Vec<String> {
         }
         Err(e) => p.push(format!("{at}: {e}")),
     }
-    // Exactly the CLI's object (octi plugin permissions --json).
+    // Exactly the CLI's object (octipus plugin permissions --json).
     let perm = &o["permissions"];
     let pp = permissions_problems(perm);
     if !pp.is_empty() {

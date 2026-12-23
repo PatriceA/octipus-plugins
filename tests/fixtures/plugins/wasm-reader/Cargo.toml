@@ -1,0 +1,27 @@
+[package]
+name = "wasm-reader"
+version = "1.0.0"
+edition = "2024"
+publish = false
+description = "The test fixture of a runtime \"wasm\" plugin: Octipus's Reader (rust/plugins/reader) as its own crate"
+license = "MIT"
+
+[[bin]]
+name = "reader"
+path = "src/main.rs"
+
+[dependencies]
+octipus-plugin-sdk = { path = "../../../octipus/rust/crates/octipus-plugin-sdk" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Reproducible, small components: one codegen unit, no debug info.
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+debug = false
+
+# A plugin is its own workspace.
+[workspace]

@@ -27,3 +27,4 @@ pub mod term;
 pub mod text;
 pub mod trust;
 pub mod util;
+pub mod wasm;

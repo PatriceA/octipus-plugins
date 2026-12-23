@@ -1,7 +1,7 @@
 //! The permissions diff between a published version and a submission, and
 //! the strict check of the permissions object itself.
 //!
-//! The permissions object is the CLI's (`octi plugin permissions <dir> --json`,
+//! The permissions object is the CLI's (`octipus plugin permissions <dir> --json`,
 //! Octipus src/plugins/packages/permissions.ts, `computePermissions`), in
 //! exactly this key order:
 //!
@@ -12,6 +12,9 @@
 //! Nothing here computes permissions; it checks their shape and compares two
 //! of them, with the rules and words of Octipus's own diff
 //! (src/shared/plugin-permissions.ts, `diffPermissions`).
+
+/// The runtimes the marketplace carries: both sandboxed.
+pub const SANDBOXED_RUNTIMES: [&str; 2] = ["package", "wasm"];
 
 use crate::js::{arr, jn, join_map, tl};
 use crate::util::{js_len, json, json_opt, keys_joined, safe_int, stable, truthy, Obj, Result};
@@ -201,7 +204,7 @@ pub fn permissions_problems(p: &Value) -> Vec<String> {
     if !semver(g("apiVersion")) {
         out.push("permissions.apiVersion".into());
     }
-    if !matches!(g("runtime").and_then(Value::as_str), Some("package" | "in-process")) {
+    if !matches!(g("runtime").and_then(Value::as_str), Some("package" | "wasm" | "in-process")) {
         out.push("permissions.runtime".into());
     }
     if !list(g("host"), 30) || !every(g("host"), |x| text(Some(x), 40)) {
@@ -520,13 +523,15 @@ pub fn diff_permissions(before: Option<&Value>, after: &Value) -> Diff {
             add("companions", "removed", format!("companion service {id}"), false);
         }
     }
-    // The marketplace carries sandboxed packages only: any other runtime widens.
+    // The marketplace carries sandboxed packages only (`package` in the OS
+    // sandbox, `wasm` under wasmtime): a move between them does not widen,
+    // any other runtime does.
     if before.get("runtime") != after.get("runtime") {
         add(
             "runtime",
             "changed",
             format!("runtime {} → {}", tl(before.get("runtime")), tl(after.get("runtime"))),
-            after.get("runtime").and_then(Value::as_str) != Some("package"),
+            !SANDBOXED_RUNTIMES.contains(&after.get("runtime").and_then(Value::as_str).unwrap_or("")),
         );
     }
     if before.get("apiVersion") != after.get("apiVersion") {
