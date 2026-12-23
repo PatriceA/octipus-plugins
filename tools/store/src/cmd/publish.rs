@@ -893,6 +893,28 @@ pub fn publish_build(o: BuildOpts) -> Result<Built> {
     r
 }
 
+// Astro renames assets from the checkout's .astro directory. Stage on the
+// same filesystem, then copy into dist, which may be on another device.
+fn with_site_staging(build: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    let stage = SafeDir::temp_in(&repo_root(), ".octipus-site-")?;
+    let result = build(&stage.root.join("site"));
+    stage.remove();
+    result
+}
+
+#[test]
+fn site_staging_is_local_and_cleaned_after_failure() {
+    let mut path = PathBuf::new();
+    let result = with_site_staging(|out| {
+        path = out.parent().unwrap().to_owned();
+        assert_eq!(path.parent(), Some(repo_root().as_path()));
+        std::fs::create_dir(out)?;
+        bail!("failed build")
+    });
+    assert_eq!(result.unwrap_err().to_string(), "failed build");
+    assert!(!path.exists());
+}
+
 /// Build the site from `index_file` into `site_out` (Astro, static, under
 /// Node), with the data this tool computes for it (`store site-data`).
 fn build_site(index_file: &Path, site_out: &Path, log: &mut dyn FnMut(&str), stats_file: Option<&Path>) -> Result<()> {
@@ -1120,9 +1142,11 @@ pub fn publish_finish(o: FinishOpts) -> Result<Finished> {
             stats_file = Some(work.write("stats.json", &text)?);
             dist.write("stats.json", &text)?;
         }
-        let site_out = work.path("site")?;
-        build_site(&vf, &site_out, log, stats_file.as_deref())?;
-        dist.copy_tree(&site_out, "", "")?;
+        with_site_staging(|site_out| {
+            build_site(&vf, site_out, log, stats_file.as_deref())?;
+            dist.copy_tree(site_out, "", "")?;
+            Ok(())
+        })?;
         // The listing images, from the committed tree, at paths check_listing accepted.
         let (sources, _) = read_sources(&src.root)?;
         for (name, sv) in sources.as_object().into_iter().flatten() {
