@@ -1,7 +1,7 @@
 # Reader
 
-**Test fixture.** A copy of `plugins/reader` from PatriceA/octipus, used by
-this repository's tests. It is never published here.
+**Test fixture.** A plugin with a page and host scopes, used by this
+repository's tests. Its server only lists its tools. It is never published.
 
 Read a web page in a clean view and turn it into notes and tasks.
 
@@ -10,4 +10,4 @@ Read a web page in a clean view and turn it into notes and tasks.
 
 <script>alert(1)</script>
 
-[Source](server.mjs) · [Docs](https://octipus.cc/docs/)
+[Source](server.py) · [Docs](https://octipus.cc/docs/)
