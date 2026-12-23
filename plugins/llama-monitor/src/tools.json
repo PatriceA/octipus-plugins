@@ -1,0 +1,80 @@
+[
+  {
+    "name": "connection_options",
+    "description": "List approved connection origins and paths, without credentials.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "setup_check",
+    "description": "Read the health of approved engine and telemetry connections.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "read_engine",
+    "description": "Read llama.cpp telemetry through exact admin-approved connection paths. No inference or model changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "engineId": {
+          "type": "string"
+        },
+        "telemetryConnection": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection",
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "parse_snapshot",
+    "description": "Normalize a supplied llama.cpp/host snapshot. No network access.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "type": "object"
+        },
+        "previous": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "snapshot"
+      ]
+    }
+  },
+  {
+    "name": "summarize_session",
+    "description": "Calculate low, peak and average for supplied telemetry samples.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "samples": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "samples"
+      ]
+    }
+  }
+]

@@ -180,7 +180,7 @@ fn good_listing() -> Value {
 #[test]
 fn listing_a_good_listing_passes_and_so_does_the_template() {
     assert_eq!(check_listing(&good_listing()), Vec::<String>::new());
-    let template: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/_template/marketplace.json")).unwrap()).unwrap();
+    let template: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/_template-rust/marketplace.json")).unwrap()).unwrap();
     assert_eq!(check_listing(&template), Vec::<String>::new());
 }
 

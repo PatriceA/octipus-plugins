@@ -73,7 +73,7 @@ Read tools: `read_engine` (approved read-only telemetry probes), `parse_snapshot
 
 ## Development and marketplace
 
-`npm test` runs parser and mocked transport tests. Build the reproducible companion archive with `python3 collector/build_bundle.py` inside the repository sandbox; the bundle tests compare it with reviewed source files. Run package code in the marketplace's bwrap harness; see repository CONTRIBUTING.md. Validate with the patched host contract. Marketplace CI also checks listing, changelog, dependencies, manifest, package tree and smoke startup. No signature, install, enable, push or publication is performed by this source package.
+The server is a Rust plugin (runtime `wasm`): with an Octipus checkout next to this repository (`../octipus`, at `OCTIPUS_REF`), `cargo test` runs its parser, statistics and mocked connection tests, and `octipus plugin build .` writes `llama-monitor.wasm`; commit it with the source and `Cargo.lock`. `npm test` checks the page (`ui/`) and the companion archive. Build the reproducible companion archive with `python3 collector/build_bundle.py` inside the repository sandbox; the bundle tests compare it with reviewed source files. Run package code in the marketplace's bwrap harness; see repository CONTRIBUTING.md. Validate with the patched host contract. Marketplace CI also checks listing, changelog, dependencies, manifest, package tree and smoke startup. No signature, install, enable, push or publication is performed by this source package.
 
 UI live integration and a real host collector must be verified after the host patch is running and connections are configured. Fixture tests do not prove live connectivity.
 

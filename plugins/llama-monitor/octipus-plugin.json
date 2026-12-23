@@ -1,16 +1,11 @@
 {
   "name": "llama-monitor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "apiVersion": "1.2.0",
   "title": "llama.cpp Monitor",
   "description": "Save llama.cpp engines, inspect model and host telemetry, and record monitoring sessions with low, peak and average readings.",
-  "runtime": "package",
-  "server": {
-    "command": "node",
-    "args": [
-      "server.mjs"
-    ]
-  },
+  "runtime": "wasm",
+  "entry": "llama-monitor.wasm",
   "tools": {
     "read_engine": {
       "effect": "read",

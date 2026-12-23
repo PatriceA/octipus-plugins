@@ -1,0 +1,29 @@
+[package]
+name = "llama-monitor"
+version = "0.4.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "llama-monitor"
+path = "src/main.rs"
+
+[dependencies]
+octipus-plugin-sdk = { path = "../../../octipus/rust/crates/octipus-plugin-sdk" }
+url = "2"
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[target.'cfg(target_os = "wasi")'.dependencies]
+wasi = "0.14"
+
+# Reproducible, small components: one codegen unit, no debug info.
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+debug = false
+
+# A plugin is its own workspace.
+[workspace]

@@ -39,4 +39,9 @@ No tokens, passwords, private keys or company-specific configuration belong in t
 
 ## Verify
 
-`npm test` runs synthetic fixtures and local temporary Git repositories; it needs no account or external network. Marketplace checks also run package tests in the Octipus sandbox. No dependencies are installed when the package runs.
+A Rust plugin (runtime `wasm`). With an Octipus checkout next to this
+repository (`../octipus`, at `OCTIPUS_REF`), `cargo test` replays recorded
+audits (`tests/recorded.jsonl`: synthetic projects, evidence from temporary Git
+repositories) and runs the tools against a fake host; it needs no account or
+external network. `octipus plugin build .` writes `release-reconcile.wasm`;
+commit it with the source and `Cargo.lock`.

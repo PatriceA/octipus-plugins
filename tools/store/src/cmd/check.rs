@@ -122,7 +122,7 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
     let m = read_capped(dir, MANIFEST, MANIFEST_BYTES);
     match &m {
         Err(e) => errors.push(e.clone()),
-        Ok(None) => errors.push(format!("{MANIFEST} is missing: a plugin is a plugin package (see plugins/_template)")),
+        Ok(None) => errors.push(format!("{MANIFEST} is missing: a plugin is a plugin package (see plugins/_template-rust)")),
         Ok(Some(_)) => {}
     }
     if !errors.is_empty() {
@@ -187,7 +187,7 @@ pub fn check_plugin(cli: &LazyCli, dir: &Path, dir_name: &str, published: &Value
     match read_capped(dir, LISTING_FILE, LISTING_BYTES) {
         Err(e) => errors.push(e),
         Ok(None) => {
-            errors.push(format!("{LISTING_FILE} is missing (see plugins/_template/{LISTING_FILE})"));
+            errors.push(format!("{LISTING_FILE} is missing (see plugins/_template-rust/{LISTING_FILE})"));
             step(LISTING_FILE, "missing");
         }
         Ok(Some(text)) => match parse_json(&text, LISTING_FILE) {

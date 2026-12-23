@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {prometheus,normalize,summarize,profile} from '../ui/metrics.mjs';
 const metrics=(p,s,o,t)=>[
  'llamacpp:prompt_tokens_total '+p,'llamacpp:prompt_seconds_total '+s,
@@ -32,4 +33,7 @@ test('prometheus ignores comments and nonfinite values, accepts labels',()=>{
  const m=prometheus('# HELP foo\nllamacpp:requests_processing{model="a"} 2\nllamacpp:requests_processing{model="b"} 1\nx NaN');
  assert.equal(m['llamacpp:requests_processing'],3);assert.equal(m.x,undefined);
  assert.throws(()=>normalize({at:'bad'}));assert.throws(()=>summarize(Array(5001)));
+});
+test('browser module parses without executing host-dependent code',()=>{
+ const r=spawnSync(process.execPath,['--check','ui/app.js'],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
 });

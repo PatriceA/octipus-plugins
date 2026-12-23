@@ -167,11 +167,11 @@ fn h5_every_path_outside_plugins_is_listed() {
         fs::write(root.join("OCTIPUS_REF"), format!("{}\n", "0".repeat(40))).unwrap();
         fs::create_dir(root.join("scripts")).unwrap();
         fs::write(root.join("scripts/check.mjs"), "").unwrap();
-        fs::write(root.join("plugins/_template/README.md"), "x").unwrap();
+        fs::write(root.join("plugins/_template-rust/README.md"), "x").unwrap();
     });
     let mut outside: Vec<String> = serde_json::from_value(r["outside"].clone()).unwrap();
     outside.sort();
-    assert_eq!(outside, ["OCTIPUS_REF", "plugins/_template/README.md", "scripts/check.mjs"]);
+    assert_eq!(outside, ["OCTIPUS_REF", "plugins/_template-rust/README.md", "scripts/check.mjs"]);
     assert_eq!(r["needsMaintainer"], true);
 }
 

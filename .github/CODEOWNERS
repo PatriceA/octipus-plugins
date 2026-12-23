@@ -11,4 +11,4 @@
 # so its author's pull request does not wait on one.
 /plugins/*/
 # ... except the template, which is machinery too.
-/plugins/_template/ @PatriceA
+/plugins/_template-rust/ @PatriceA
