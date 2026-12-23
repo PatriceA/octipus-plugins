@@ -549,9 +549,9 @@ npm run dev:site
 
 The integration tests need the pinned CLI: `$OCTIPUS_CLI`, or the binary
 built in `$OCTIPUS` (default `../octipus`) at `OCTIPUS_REF`, clean
-(`tools/store/tests/common/market.rs` checks it as the store does). Put
-`TMPDIR` on the same disk as the checkout (the site build renames across
-it). bwrap is needed for the
+(`tools/store/tests/common/market.rs` checks it as the store does). The site build
+stages assets in the checkout so `TMPDIR` can be on another filesystem.
+bwrap is needed for the
 sandboxed-test test. The end-to-end test makes a temporary marketplace with
 throwaway encrypted root and signing keys, publishes the reader fixture
 twice, rotates the signing key, and replays the review's attacks;

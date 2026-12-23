@@ -264,6 +264,10 @@ impl SafeDir {
         Ok(SafeDir::owned(mkdtemp(prefix)?))
     }
 
+    pub fn temp_in(parent: &Path, prefix: &str) -> Result<SafeDir> {
+        Ok(SafeDir::owned(mkdtemp_in(parent, prefix)?))
+    }
+
     /// Create `dir` (which must not exist; its parent must) and own it.
     pub fn create(dir: &Path) -> Result<SafeDir> {
         let a = abs(dir);

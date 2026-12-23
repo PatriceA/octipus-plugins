@@ -163,6 +163,9 @@ fn command(exe: &str, args: &[&str], cwd: Option<&Path>, capture: bool) -> Resul
     c.args(args).current_dir(cwd.unwrap_or(&root));
     if capture {
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    } else {
+        // Command::output otherwise closes stdin and silently captures both streams.
+        c.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
     }
     let out = c.output().map_err(|e| anyhow!("spawn {exe} {}", e.kind().to_string().to_uppercase().replace(' ', "")))?;
     if !out.status.success() {
@@ -175,6 +178,23 @@ fn command(exe: &str, args: &[&str], cwd: Option<&Path>, capture: bool) -> Resul
         bail!("{exe} exited {code}{}", if capture { format!(": {tail}") } else { String::new() });
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[test]
+fn guided_commands_forward_diagnostics() {
+    // Capture the test process from outside the wrapper, as a terminal would.
+    const CHILD: &str = "STORE_DIAGNOSTIC_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        assert!(command("sh", &["-c", "echo prepare-failed >&2; exit 1"], None, false).is_err());
+        return;
+    }
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["guided_commands_forward_diagnostics", "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("prepare-failed"));
 }
 
 fn git(args: &[&str]) -> Result<String> {
@@ -300,15 +320,39 @@ fn url_path(p: &str) -> String {
     out
 }
 
+// The local manifest still covers every file. nginx hides the build marker
+// and header configuration. Live telemetry is preserved separately by rsync.
+fn public_artifact(path: &str) -> bool {
+    !matches!(path, "stats.json" | ".octipus-plugins-dist" | "_headers" | "csp.txt")
+}
+
+#[test]
+fn public_checks_exclude_only_exact_host_metadata_and_telemetry() {
+    for path in ["stats.json", ".octipus-plugins-dist", "_headers", "csp.txt"] {
+        assert!(!public_artifact(path));
+    }
+    for path in [
+        "index.json",
+        "index.json.sig",
+        "keys.json",
+        "keys.json.sig",
+        "dl/plugin.tar.gz",
+        "_astro/site.css",
+        "nested/csp.txt",
+        "index.html",
+    ] {
+        assert!(public_artifact(path));
+    }
+}
+
 fn remote_matches(config: &Value, state: &Value, dist: &Path) -> Result<bool> {
     let Some(d) = config.get("deploy").filter(|d| d.is_object()) else { return Ok(false) };
     verify_artifacts(dist, &state["artifacts"])?;
     let base = d["publicUrl"].as_str().unwrap_or("");
     let base = format!("{}/", base.trim_end_matches('/'));
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(30)).build();
-    // The whole shipped site; stats.json is live telemetry the transfer preserves, not a signed artifact.
     for (path, want) in as_map(&state["artifacts"]) {
-        if path == "stats.json" {
+        if !public_artifact(&path) {
             continue;
         }
         let res = match agent.get(&format!("{base}{}", url_path(&path))).set("cache-control", "no-cache").call() {
