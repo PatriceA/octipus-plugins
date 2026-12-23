@@ -1,4 +1,253 @@
 {
+  "llama-monitor": {
+    "0.3.0": {
+      "sha256": "2a79e65829864815b778f6285e69afb096768ed843c1279fe7aca80bbbd8f130",
+      "contentHash": "sha256:1a0ded6b8dac34861497690aa957102eac99c2df8e853164946df282157d678a",
+      "permissions": {
+        "name": "llama-monitor",
+        "version": "0.3.0",
+        "apiVersion": "1.2.0",
+        "runtime": "package",
+        "host": [
+          "connections:read",
+          "store:read",
+          "store:write"
+        ],
+        "network": [],
+        "secrets": [],
+        "settings": [
+          "connection_grants"
+        ],
+        "store": {
+          "quotaBytes": 5242880
+        },
+        "tools": [
+          {
+            "name": "connection_options",
+            "effect": "read"
+          },
+          {
+            "name": "parse_snapshot",
+            "effect": "read"
+          },
+          {
+            "name": "read_engine",
+            "effect": "read"
+          },
+          {
+            "name": "setup_check",
+            "effect": "read"
+          },
+          {
+            "name": "summarize_session",
+            "effect": "read"
+          }
+        ],
+        "effects": {
+          "read": 5,
+          "write": 0,
+          "external": 0
+        },
+        "contributions": {
+          "commands": [],
+          "schedules": [],
+          "events": [],
+          "prompt": null,
+          "context": null
+        },
+        "pages": [
+          {
+            "path": "dashboard",
+            "title": "llama.cpp Monitor",
+            "entry": "index.html"
+          }
+        ],
+        "ui": {
+          "dir": "ui",
+          "sha256": "bbb3638fce36135f9c17364354230e190ab59dbbfcca803908073224ee058e21"
+        },
+        "dashboards": [],
+        "trustedInput": false,
+        "maxProtection": 1,
+        "companions": [
+          {
+            "id": "host-collector",
+            "title": "Host telemetry collector",
+            "description": "Optional read-only service providing CPU, RAM and AMD GPU metrics. Engine metrics work without it.",
+            "optional": true,
+            "runsOn": "The Linux machine hosting the engine; use the physical host for physical RAM readings",
+            "platforms": [
+              "linux"
+            ],
+            "requirements": [
+              "Python 3.9 or newer",
+              "systemd 247 or newer",
+              "Readable Linux procfs and AMD DRM sysfs for GPU readings"
+            ],
+            "dataAccess": [
+              "CPU and RAM counters from /proc",
+              "AMD GPU counters from /sys",
+              "Optional process RSS and cgroup memory counters"
+            ],
+            "privileges": "Administrator installs the service and provisions its credential. Runtime uses an unprivileged dynamic user with read-only system access.",
+            "installation": "manual",
+            "bundle": "collector/llama-monitor-collector.tar.gz",
+            "guide": "collector/README.md"
+          }
+        ]
+      },
+      "publishedAt": "2026-12-23T14:32:15Z",
+      "commit": "c621fb9d813cab5a4ed24d797fc37e5826674b8a",
+      "dir": "llama-monitor",
+      "description": "Save llama.cpp engines, inspect model and host telemetry, and record monitoring sessions with low, peak and average readings.",
+      "apiVersion": "1.2.0",
+      "minOctipus": "0.7.0",
+      "listing": {
+        "$schema": "../../schema/marketplace.schema.json",
+        "title": "llama.cpp Monitor",
+        "summary": "Saved engines, model and host telemetry, and on-demand sessions with low, peak and average statistics.",
+        "category": "developer",
+        "tags": [
+          "llama-cpp",
+          "monitoring",
+          "gpu",
+          "dashboard"
+        ],
+        "license": "MIT",
+        "author": {
+          "name": "Patrice"
+        },
+        "homepage": "https://github.com/PatriceA/octipus-plugins/tree/main/plugins/llama-monitor",
+        "minOctipus": "0.7.0"
+      },
+      "keyId": "ed25519:bc7a40c965044c92767101f41f59ddcf39cd295b7290533cf6bf045dbb1b2d8b",
+      "signatureFile": "{\n  \"alg\": \"ed25519\",\n  \"keyId\": \"ed25519:bc7a40c965044c92767101f41f59ddcf39cd295b7290533cf6bf045dbb1b2d8b\",\n  \"signature\": \"LNCC7734aDW7DEaLmPGXIWz5b2+1J+sMnFbLkEO4BnZP7Fcv4JrS/Cq9hmDSn+0M2+bskfY3VZC8pciXxrDBCg==\"\n}\n"
+    }
+  },
+  "release-reconcile": {
+    "0.2.0": {
+      "sha256": "24754991e752b0b5ae3180d13686c14d2a1ec99b58b1e56a757bc6805531f868",
+      "contentHash": "sha256:6b765edfffc1344b8fb8235ccc1064418e2ec2dca8c531deb3d8a1c0277647cf",
+      "permissions": {
+        "name": "release-reconcile",
+        "version": "0.2.0",
+        "apiVersion": "1.2.0",
+        "runtime": "package",
+        "host": [
+          "repos:collect",
+          "store:read",
+          "store:write"
+        ],
+        "network": [],
+        "secrets": [],
+        "settings": [
+          "collector_connections",
+          "collector_protection_level",
+          "collector_roots"
+        ],
+        "store": {
+          "quotaBytes": 2097152
+        },
+        "tools": [
+          {
+            "name": "audit_cancel",
+            "effect": "write"
+          },
+          {
+            "name": "audit_list",
+            "effect": "read"
+          },
+          {
+            "name": "audit_start",
+            "effect": "write"
+          },
+          {
+            "name": "audit_status",
+            "effect": "read"
+          },
+          {
+            "name": "collector_options",
+            "effect": "read"
+          },
+          {
+            "name": "profile_delete",
+            "effect": "write"
+          },
+          {
+            "name": "profile_get",
+            "effect": "read"
+          },
+          {
+            "name": "profile_list",
+            "effect": "read"
+          },
+          {
+            "name": "profile_resources",
+            "effect": "read"
+          },
+          {
+            "name": "profile_save",
+            "effect": "write"
+          },
+          {
+            "name": "setup_check",
+            "effect": "read"
+          }
+        ],
+        "effects": {
+          "read": 7,
+          "write": 4,
+          "external": 0
+        },
+        "contributions": {
+          "commands": [],
+          "schedules": [],
+          "events": [],
+          "prompt": null,
+          "context": null
+        },
+        "pages": [
+          {
+            "path": "audit",
+            "title": "Release audit",
+            "entry": "index.html"
+          }
+        ],
+        "ui": {
+          "dir": "ui",
+          "sha256": "d11294d9b4b90264ef5ec318d4c45b83612ba33a5c52a89d6b8fa91170512dd8"
+        },
+        "dashboards": [],
+        "trustedInput": false,
+        "maxProtection": 1
+      },
+      "publishedAt": "2026-12-23T14:32:15Z",
+      "commit": "c621fb9d813cab5a4ed24d797fc37e5826674b8a",
+      "dir": "release-reconcile",
+      "description": "Read-only first-step release audit: compares tracker tickets and their target versions with the exact commits, merge requests and branches of your repositories, and flags version-without-code, code-without-version, source-only and partial deliveries, ancestry versus tree drift, reverts, unticketed and ambiguous commits. Evidence is collected by Octipus (repos:collect); unknown stays unknown.",
+      "apiVersion": "1.2.0",
+      "minOctipus": "0.7.0",
+      "listing": {
+        "$schema": "../../schema/marketplace.schema.json",
+        "title": "Release reconciliation",
+        "summary": "Compare release branches, commits and tracker versions with exact evidence.",
+        "category": "developer",
+        "tags": [
+          "git",
+          "releases",
+          "audit"
+        ],
+        "license": "MIT",
+        "author": {
+          "name": "Octipus",
+          "url": "https://octipus.cc"
+        },
+        "minOctipus": "0.7.0"
+      },
+      "keyId": "ed25519:bc7a40c965044c92767101f41f59ddcf39cd295b7290533cf6bf045dbb1b2d8b",
+      "signatureFile": "{\n  \"alg\": \"ed25519\",\n  \"keyId\": \"ed25519:bc7a40c965044c92767101f41f59ddcf39cd295b7290533cf6bf045dbb1b2d8b\",\n  \"signature\": \"nMbvTJpko0vh4u2ZA8n2hiFZEZakIzj6CEdYBB2u2/C2K79EU+N0dYVAJaHwlV3AVOneKeulDC3bM5pVK2XvAw==\"\n}\n"
+    }
+  },
   "text-toolkit": {
     "0.1.0": {
       "sha256": "45a0e44643f507caa6e095e96b8edfe6588aa9bf0391d49d8dd1226831d1dddd",
