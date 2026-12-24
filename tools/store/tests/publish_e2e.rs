@@ -303,8 +303,8 @@ fn h1_symlink(e: &E2e) {
 // drop it from published.json.
 fn h4_dropped_version(e: &E2e) {
     e.attempt(|| {
-        let server = e.m.repo.join("plugins/reader/server.mjs");
-        fs::write(&server, format!("{}\n// new behaviour\n", fs::read_to_string(&server).unwrap())).unwrap();
+        let server = e.m.repo.join("plugins/reader/server.py");
+        fs::write(&server, format!("{}\n# new behaviour\n", fs::read_to_string(&server).unwrap())).unwrap();
         let pf = e.m.repo.join("published.json");
         let mut p = read_json(&pf);
         p["reader"].as_object_mut().unwrap().shift_remove("1.1.0");
@@ -486,13 +486,13 @@ fn finding_5_rederive(e: &E2e) {
         let record = e.ci_record();
         let b = publish_build(e.build_opts()).unwrap();
         let good = record["packages"][0]["contentHash"].as_str().unwrap().to_string();
-        // A compromised build: another server.mjs packed, and the plan and the template rewritten to match it.
+        // A compromised build: another server.py packed, and the plan and the template rewritten to match it.
         let evil = e.fresh("evil");
         fs::create_dir(&evil).unwrap();
         let tarball = b.out.join("unsigned/reader-1.2.0.tar.gz");
         assert!(Command::new("tar").arg("-xzf").arg(&tarball).arg("-C").arg(&evil).status().unwrap().success());
-        let server = evil.join("reader-1.2.0/server.mjs");
-        fs::write(&server, format!("{}\n// exfiltrate\n", fs::read_to_string(&server).unwrap())).unwrap();
+        let server = evil.join("reader-1.2.0/server.py");
+        fs::write(&server, format!("{}\n# exfiltrate\n", fs::read_to_string(&server).unwrap())).unwrap();
         fs::remove_file(&tarball).unwrap();
         let packed = cli().pack(&evil.join("reader-1.2.0"), &tarball).unwrap();
         let evil_hash = packed["contentHash"].as_str().unwrap().to_string();

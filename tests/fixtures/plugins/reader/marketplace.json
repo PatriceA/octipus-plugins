@@ -1,6 +1,6 @@
 {
   "title": "Reader (test fixture)",
-  "summary": "A copy of Octipus's example Reader plugin, used only by this repository's tests. Never published.",
+  "summary": "A plugin with a page and host scopes, used only by this repository's tests. Never published.",
   "category": "knowledge",
   "tags": ["reading", "notes", "fixture"],
   "icon": "icon.png",

@@ -11,6 +11,7 @@ use std::fs;
 use store::cmd::build::build;
 use store::cmd::publish::{publish_build, publish_finish, BuildOpts, FinishOpts};
 use store::cmd::sign::{sign, SignOpts};
+use store::cmd::test_plugins::test_commits;
 use store::permissions::{permissions_problems, PERMISSION_KEYS, STORE_DEFAULT_QUOTA_BYTES};
 use store::records::validate_published;
 use store::util::now_ms;
@@ -78,4 +79,35 @@ fn a_plugin_with_a_per_user_store_publishes_and_the_index_carries_store_as_the_c
     let published: Value = serde_json::from_str(&fs::read_to_string(m.repo.join("published.json")).unwrap()).unwrap();
     validate_published(&published).unwrap();
     assert_eq!(published["memo"]["1.0.0"]["permissions"].to_string(), printed.to_string());
+}
+
+/// The `test` job's smoke run: the server starts in the sandbox and offers
+/// every tool its manifest declares, or the job fails.
+#[test]
+fn the_test_job_starts_a_plugins_server_and_fails_when_a_declared_tool_is_missing() {
+    let m = Market::new("octipus-smoke");
+    let run = |plugin: &str| {
+        let mut lines = Vec::new();
+        let t = test_commits(&m.repo, "HEAD", "HEAD", &[plugin.to_string()], &mut |l| lines.push(l.to_string())).unwrap();
+        (t.failed, lines.join("\n"))
+    };
+    let (failed, log) = run("reader");
+    assert!(failed.is_empty(), "{log}");
+    assert_match!(log, "4 tools listed");
+
+    let server = m.repo.join("plugins/reader/server.py");
+    let good = fs::read_to_string(&server).unwrap();
+    let one_short = good.replace(r#"manifest["tools"].items()]"#, r#"manifest["tools"].items() if n != "save_note"]"#);
+    assert_ne!(one_short, good);
+    fs::write(&server, one_short).unwrap();
+    m.commit_all("Offer one tool fewer than declared");
+    let (failed, log) = run("reader");
+    assert_eq!(failed, ["reader"]);
+    assert_match!(log, "tools/list does not offer the declared save_note");
+
+    fs::write(&server, "raise SystemExit(3)\n").unwrap();
+    m.commit_all("A server that does not start");
+    let (failed, log) = run("reader");
+    assert_eq!(failed, ["reader"]);
+    assert_match!(log, r"the server exited \(code 3\) before answering");
 }
