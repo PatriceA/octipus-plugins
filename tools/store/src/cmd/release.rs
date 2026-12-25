@@ -345,16 +345,30 @@ fn public_checks_exclude_only_exact_host_metadata_and_telemetry() {
     }
 }
 
+/// The public files, index.json first. It differs in every release and the CDN
+/// does not cache it, so a release that is not live yet stops there. Asking for
+/// its new tarballs before the upload makes the CDN cache their 404.
+fn live_check_order(artifacts: BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut files: Vec<_> = artifacts.into_iter().filter(|(path, _)| public_artifact(path)).collect();
+    files.sort_by_key(|(path, _)| path != "index.json");
+    files
+}
+
+#[test]
+fn live_check_asks_for_the_index_before_any_cacheable_file() {
+    let files = ["404.html", "_headers", "dl/new-1.0.0.tar.gz", "index.json", "keys.json"];
+    let order = live_check_order(files.iter().map(|f| (f.to_string(), String::new())).collect());
+    let paths: Vec<_> = order.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["index.json", "404.html", "dl/new-1.0.0.tar.gz", "keys.json"]);
+}
+
 fn remote_matches(config: &Value, state: &Value, dist: &Path) -> Result<bool> {
     let Some(d) = config.get("deploy").filter(|d| d.is_object()) else { return Ok(false) };
     verify_artifacts(dist, &state["artifacts"])?;
     let base = d["publicUrl"].as_str().unwrap_or("");
     let base = format!("{}/", base.trim_end_matches('/'));
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(30)).build();
-    for (path, want) in as_map(&state["artifacts"]) {
-        if !public_artifact(&path) {
-            continue;
-        }
+    for (path, want) in live_check_order(as_map(&state["artifacts"])) {
         let res = match agent.get(&format!("{base}{}", url_path(&path))).set("cache-control", "no-cache").call() {
             Ok(r) if (200..300).contains(&r.status()) => r,
             Ok(_) | Err(ureq::Error::Status(..)) => return Ok(false),
