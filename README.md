@@ -108,7 +108,9 @@ the source in the OS sandbox, offline, against the SDK pinned with the CLI,
 and refuse unless it is byte-identical to the shipped one; then the package
 is packed as shipped (`pack --prebuilt`), never rebuilt outside the
 sandbox. Byte-identical builds need the Rust release of `OCTIPUS_REF`'s
-`rust/rust-toolchain.toml`, with the `wasm32-wasip2` target.
+`rust/rust-toolchain.toml`, with the `wasm32-wasip2` target. The store tool
+selects that release itself, whatever your default is, and says what to
+install when it is missing.
 
 The commands used: `validate`, `hash`, `pack`, `permissions`, `verify`,
 `verify-index`, `sign`, `sign-index`, `keygen`, `sign-keys` for keys.json,

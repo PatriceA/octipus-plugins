@@ -8,7 +8,8 @@
 //! committed Cargo.lock, offline, in the OS sandbox (the submission's build
 //! scripts run there, nowhere else), and compares the bytes. Byte-identical
 //! builds need the author's compiler: the Rust release of the pinned
-//! Octipus (`rust/rust-toolchain.toml` at OCTIPUS_REF), which CI installs.
+//! Octipus (`rust/rust-toolchain.toml` at OCTIPUS_REF), which the store
+//! selects itself, whatever the machine's default is.
 //! The package is then packed as shipped (`pack --prebuilt`), never rebuilt
 //! outside the sandbox.
 
@@ -18,7 +19,6 @@ use crate::safe_fs::{read_file_under, read_text_under, SafeDir};
 use crate::util::{parse_json, Result};
 use serde_json::Value;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 /// What a wasm package carries besides its manifest, source and component: the crate manifest and its lockfile.
 pub const SOURCE_FILES: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
@@ -58,17 +58,6 @@ pub fn layout_problems(dir: &Path, manifest: &Value) -> Vec<String> {
     out
 }
 
-/// The Rust release of `rustc` on PATH, for the messages.
-fn rustc_version() -> String {
-    Command::new("rustc")
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).split(' ').nth(1).map(str::to_string))
-        .unwrap_or_else(|| "no rustc".into())
-}
-
 /// Rebuild the wasm package in `dir` in the sandbox and compare it with its
 /// shipped component: the problems (empty when byte-identical).
 pub fn rebuild_problems(cli: &Cli, dir: &Path, manifest: &Value, log: &mut dyn FnMut(&str)) -> Vec<String> {
@@ -93,7 +82,7 @@ pub fn rebuild_problems(cli: &Cli, dir: &Path, manifest: &Value, log: &mut dyn F
             "{entry} is not what its source builds to (shipped {}, built {} with Rust {}): rebuild it with `octipus plugin build` (the Rust release of OCTIPUS_REF's rust/rust-toolchain.toml, the committed Cargo.lock) and commit it",
             r["shipped"].as_str().unwrap_or("?"),
             r["built"].as_str().unwrap_or("?"),
-            rustc_version()
+            cli.rustc_version().unwrap_or_else(|| "?".into())
         )],
         Ok(r) => {
             log(&format!("    identical: {}", r["built"].as_str().unwrap_or("?")));

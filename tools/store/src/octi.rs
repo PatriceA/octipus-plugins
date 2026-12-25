@@ -107,6 +107,9 @@ pub struct Cli {
     strict: bool,
     /// A binary from OCTIPUS_CLI: not checked against OCTIPUS_REF.
     pub binary: Option<PathBuf>,
+    /// The Rust release of the checkout, which wasm packages are rebuilt
+    /// with. None for a binary from OCTIPUS_CLI: the `rustc` on PATH is used.
+    rust: Option<String>,
 }
 
 impl Cli {
@@ -144,15 +147,19 @@ impl Cli {
                 r#ref,
                 strict,
                 binary: Some(bin),
+                rust: None,
             });
         }
-        let bin = checkout_cli(&octipus_dir(repo), &r#ref, strict)?;
+        let dir = octipus_dir(repo);
+        let bin = checkout_cli(&dir, &r#ref, strict)?;
+        let rust = rust_channel(&dir)?;
         Ok(Cli {
             exe: bin,
             pre: vec!["plugin".into()],
             r#ref,
             strict,
             binary: None,
+            rust: Some(rust),
         })
     }
 
@@ -163,6 +170,9 @@ impl Cli {
         let shown = format!("octipus plugin {cmd} {}", args.join(" ")).trim().to_string();
         let name = if self.strict { format!("octipus plugin {cmd}") } else { shown.clone() };
         let mut c = Command::new(&self.exe);
+        if let Some(rust) = &self.rust {
+            c.env("RUSTUP_TOOLCHAIN", rust);
+        }
         c.args(&self.pre)
             .arg(cmd)
             .args(args)
@@ -265,9 +275,32 @@ impl Cli {
     /// OS sandbox, offline, and compare it with the shipped one:
     /// `{ ok, identical, entry, shipped, built }` or `{ ok: false, error }`.
     pub fn build_check(&self, dir: &Path, target_dir: &Path) -> Result<Value> {
+        self.check_rust()?;
         let a = [abs(dir), "--check".into(), "--target-dir".into(), abs(target_dir)];
         let r = self.run("build", &a.iter().map(String::as_str).collect::<Vec<_>>(), None, &[0, 1])?;
         serde_json::from_str(&r.stdout).map_err(|_| anyhow!("octipus plugin build --check: expected JSON on stdout, got:\n{}{}", js_slice(&r.stdout, 2000), tail(&r.stderr, 2000)))
+    }
+    /// The release of the `rustc` a rebuild runs.
+    pub fn rustc_version(&self) -> Option<String> {
+        let mut c = Command::new("rustc");
+        if let Some(rust) = &self.rust {
+            c.env("RUSTUP_TOOLCHAIN", rust);
+        }
+        let out = c.arg("--version").stdin(Stdio::null()).output().ok().filter(|o| o.status.success())?;
+        String::from_utf8_lossy(&out.stdout).split(' ').nth(1).map(str::to_string)
+    }
+    /// Another Rust release builds other bytes, so a rebuild with one would
+    /// blame the package: refuse it, and say what to install.
+    fn check_rust(&self) -> Result<()> {
+        let Some(want) = &self.rust else { return Ok(()) };
+        let have = self.rustc_version();
+        if have.as_deref().is_some_and(|h| is_release(h, want)) {
+            return Ok(());
+        }
+        bail!(
+            "rebuilding needs Rust {want}, the release of the pinned Octipus (found {}): rustup toolchain install {want} --profile minimal --target wasm32-wasip2",
+            have.as_deref().unwrap_or("none")
+        )
     }
     /// The shipped component's contract check under wasmtime (initialize,
     /// tools/list against the manifest, every tool against a fake host API); exit 1 on problems.
@@ -327,6 +360,27 @@ fn tail(s: &str, n: usize) -> &str {
         skip = skip.saturating_sub(c.len_utf16());
     }
     ""
+}
+
+/// The Rust release the checkout `dir` pins (`channel` of rust/rust-toolchain.toml).
+fn rust_channel(dir: &Path) -> Result<String> {
+    static CHANNEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?m)^channel\s*=\s*"([0-9]+(?:\.[0-9]+){1,2})""#).unwrap());
+    let file = dir.join("rust").join("rust-toolchain.toml");
+    let text = String::from_utf8_lossy(&read_regular_file(&file, 65536)?).into_owned();
+    let found = CHANNEL.captures(&text).map(|m| m[1].to_string());
+    found.ok_or_else(|| anyhow!("{} pins no Rust release (channel = \"1.96\")", file.display()))
+}
+
+/// Whether `have` ("1.96.1") is the release `want` ("1.96" or "1.96.1").
+fn is_release(have: &str, want: &str) -> bool {
+    have.strip_prefix(want).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+#[test]
+fn a_release_is_not_mistaken_for_another() {
+    assert!(is_release("1.96.1", "1.96") && is_release("1.96.1", "1.96.1"));
+    assert!(!is_release("1.100.1", "1.96") && !is_release("1.100.1", "1.10"));
+    assert!(!is_release("1.96.10", "1.96.1"));
 }
 
 /// Where the checkout `dir` builds the CLI.
